@@ -310,7 +310,7 @@ MIT License — See LICENSE file
 
 **Pranita Panchal**
 - GitHub: https://github.com/pranitap123
-- Portfolio: [Your portfolio URL]
+- Portfolio: https://portfolio-site-chi-plum.vercel.app/
 
 ---
 
