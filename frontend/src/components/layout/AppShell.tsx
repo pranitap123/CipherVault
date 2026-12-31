@@ -25,7 +25,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <header className="border-b border-line bg-surface">
+      <header className="bg-cipher text-cipher-ink">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-10 px-5 sm:px-8">
           <Link to="/app" className="focusable flex items-center rounded-sm py-4" aria-label="CipherVault home"><Wordmark /></Link>
           <nav aria-label="Main" className="order-last -mx-3 flex w-[calc(100%+1.5rem)] sm:order-none sm:mx-0 sm:w-auto">
@@ -35,8 +35,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 to={to}
                 end={to === "/app"}
                 className={({ isActive }) =>
-                  `focusable -mb-px border-b-2 px-3 pb-3 pt-2 text-[15px] sm:py-[1.15rem] ${
-                    isActive ? "border-accent font-medium" : "border-transparent text-ink-muted hover:text-ink"
+                  `focusable border-b-4 px-3 pb-3 pt-2 text-[15px] sm:py-[1.15rem] ${
+                    isActive ? "border-block-mustard font-medium" : "border-transparent text-cipher-muted hover:text-cipher-ink"
                   }`
                 }
               >
@@ -45,8 +45,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="ml-auto flex min-w-0 items-center gap-2">
-            <span className="hidden max-w-[16rem] truncate text-sm text-ink-muted md:block">{user?.email}</span>
-            <Button variant="ghost" className="-mr-4" onClick={signOut}>Sign out</Button>
+            <span className="hidden max-w-[16rem] truncate text-sm text-cipher-muted md:block">{user?.email}</span>
+            <Button variant="ghost" className="-mr-4 !text-cipher-ink enabled:hover:!bg-cipher-line" onClick={signOut}>Sign out</Button>
           </div>
         </div>
       </header>

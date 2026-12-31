@@ -4,8 +4,11 @@ import { api } from "../api";
 import type { StorageStats, User, VaultFile } from "../types";
 import { Spinner } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { TileField } from "../components/seal/TileField";
+import { PALETTES } from "../components/seal/tiles";
+import { FileCover } from "../features/files/FileCover";
 import { UploadZone } from "../features/upload/UploadZone";
-import { formatAction, formatBytes, formatDate, formatDateTime } from "../lib/format";
+import { formatAction, formatBytes, formatDateTime } from "../lib/format";
 import { useLoad } from "../lib/useLoad";
 
 const noFilter = () => api.myActivity({});
@@ -27,15 +30,25 @@ export function DashboardPage() {
 
   return (
     <div>
-      <h1 className="text-3xl font-semibold tracking-tight">{firstName ? `Hello, ${firstName}` : "Your vault"}</h1>
-      <div className="mt-6">
+      <div className="grid overflow-hidden rounded-md bg-block-mustard text-cipher md:grid-cols-[1.25fr_1fr]">
+        <div className="p-6 sm:p-10">
+          <h1 className="display text-4xl sm:text-6xl">{firstName ? `Hello, ${firstName}` : "Your vault"}</h1>
+          <p className="mt-4 min-h-7 text-lg">
+            {stats.data && (stats.data.fileCount
+              ? `${stats.data.fileCount} file${stats.data.fileCount === 1 ? "" : "s"}, each sealed with its own key.`
+              : "Upload your first file and watch it get its seal.")}
+          </p>
+        </div>
+        <TileField columns={8} rows={4} palette={PALETTES[4]} className="h-24 w-full md:h-full" />
+      </div>
+      <div className="mt-5">
         <UploadZone folderId={null} onUploaded={refresh} />
       </div>
 
-      <div className="mt-10 grid gap-x-12 gap-y-10 lg:grid-cols-[1fr_18rem]">
+      <div className="mt-10 grid gap-x-12 gap-y-10 lg:grid-cols-[1fr_16rem]">
         <section>
           <div className="flex items-baseline justify-between">
-            <h2 className="text-xl font-semibold">Recent files</h2>
+            <h2 className="display text-2xl">Recent files</h2>
             <Link to="/app/files" className="link">All files</Link>
           </div>
           <RecentFiles files={files.data} error={files.error} />
@@ -70,18 +83,11 @@ function RecentFiles({ files, error }: { files: VaultFile[] | null; error: strin
   if (files.length === 0) return <p className="mt-4 text-ink-muted">Nothing here yet. Your first upload will show up here.</p>;
   const recent = files.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
   return (
-    <ul className="mt-3 divide-y divide-line border-y border-line">
+    <ul className="mt-5 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 xl:grid-cols-4">
       {recent.map((file) => (
-        <li key={file.id}>
-          <Link
-            to="/app/files"
-            state={{ fileId: file.id }}
-            className="focusable -mx-3 flex items-baseline justify-between gap-6 rounded px-3 py-3 hover:bg-hover"
-          >
-            <span className="min-w-0 truncate font-medium">{file.originalFilename}</span>
-            <span className="shrink-0 text-sm tabular-nums text-ink-faint">
-              {formatBytes(file.sizeBytes)}, {formatDate(file.createdAt)}
-            </span>
+        <li key={file.id} className="min-w-0">
+          <Link to="/app/files" state={{ fileId: file.id }} className="focusable group block rounded-md">
+            <FileCover file={file} />
           </Link>
         </li>
       ))}

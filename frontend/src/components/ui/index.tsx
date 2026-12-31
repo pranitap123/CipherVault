@@ -11,6 +11,8 @@ import {
   type SelectHTMLAttributes,
 } from "react";
 
+import { SealProgress } from "../seal/Seal";
+
 // --- Button ---
 type Variant = "primary" | "ghost" | "danger" | "subtle";
 export function Button({
@@ -124,6 +126,7 @@ export function useToast() {
 export function EmptyState({ title, body }: { title: string; body: string }) {
   return (
     <div className="rounded-md border border-dashed border-line-strong px-6 py-14 text-center">
+      <SealProgress fraction={0} className="mx-auto mb-5 w-16" />
       <h3 className="font-semibold">{title}</h3>
       <p className="mt-1 text-ink-muted">{body}</p>
     </div>

@@ -19,8 +19,11 @@ export default {
         danger: token("danger"),
         // The encryption panel is dark in both themes.
         cipher: { DEFAULT: "#12291e", raised: "#1b3a2b", line: "#2f5341", ink: "#e6efe8", muted: "#a5bdae", altered: "#ff8a5c" },
+        // Flat blocks of colour, the same in both themes. Text on them is cipher or cream.
+        block: { mint: "#b5dcc4", mustard: "#f3b83a", pink: "#f3bccb", blue: "#2f49b5", orange: "#f0653a", cream: "#f5f0e1" },
       },
       fontFamily: {
+        display: ["'Archivo Variable'", "'IBM Plex Sans'", "sans-serif"],
         sans: ["'IBM Plex Sans'", "system-ui", "sans-serif"],
         mono: ["'IBM Plex Mono'", "ui-monospace", "monospace"],
       },

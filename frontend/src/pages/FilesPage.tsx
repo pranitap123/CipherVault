@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { api } from "../api";
 import type { Folder, VaultFile } from "../types";
 import { formatBytes, formatDate, fileKind } from "../lib/format";
 import { saveBlob } from "../lib/saveBlob";
+import { Seal } from "../components/seal/Seal";
+import { FileCover } from "../features/files/FileCover";
 import { FolderBar } from "../features/files/FolderBar";
 import { PreviewDialog } from "../features/files/PreviewDialog";
 import { ShareDialog } from "../features/files/ShareDialog";
@@ -22,7 +24,7 @@ export function FilesPage() {
   const [search, setSearch] = useState("");
   const [section, setSection] = useState<Section>("files");
   const [folderId, setFolderId] = useState<string | null>(null);
-  const [view, setView] = useState<View>("list");
+  const [view, setView] = useState<View>("grid");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Home links here with the file to show.
   const linked = (useLocation().state as { fileId?: string } | null)?.fileId ?? null;
@@ -143,7 +145,7 @@ export function FilesPage() {
     <div className="flex gap-6">
       <div className="min-w-0 flex-1">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight">Files</h1>
+          <h1 className="display text-4xl sm:text-5xl">Files</h1>
           <div className="flex gap-1" role="group" aria-label="Section">
             {(["files", "favorites", "trash"] as const).map((s) => (
               <button
@@ -220,7 +222,7 @@ export function FilesPage() {
           ) : visible.length === 0 ? (
             <EmptyState {...emptyMessage} />
           ) : view === "grid" ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <div className={`grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 ${active ? "" : "lg:grid-cols-4"}`}>
               {visible.map((f) => (
                 <FileCard
                   key={f.id}
@@ -291,27 +293,21 @@ function FileCard({ file, selected, onSelect, onOpen, onFavorite }: {
   file: VaultFile; selected: boolean; onSelect: () => void; onOpen: () => void; onFavorite?: () => void;
 }) {
   const displayName = file.originalFilename;
+  const badge = "absolute top-2 grid h-8 w-8 place-items-center rounded bg-surface transition-opacity";
+  const quiet = "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-within:opacity-100";
   return (
-    <div className={`card group relative p-4 transition-colors hover:border-line-strong ${selected ? "ring-2 ring-accent" : ""}`}>
-      <input
-        type="checkbox"
-        checked={selected}
-        onChange={onSelect}
-        className="absolute left-3 top-3 h-4 w-4 accent-accent opacity-0 transition-opacity group-hover:opacity-100 checked:opacity-100 focus-visible:opacity-100"
-        aria-label={`Select ${displayName}`}
-      />
+    <div className="group relative">
+      <button onClick={onOpen} className={`focusable block w-full rounded-md text-left ${selected ? "ring-4 ring-accent ring-offset-2 ring-offset-page" : ""}`}>
+        <FileCover file={file} />
+      </button>
+      <label className={`${badge} left-2 ${selected ? "" : quiet}`}>
+        <input type="checkbox" checked={selected} onChange={onSelect} className="h-4 w-4 accent-accent" aria-label={`Select ${displayName}`} />
+      </label>
       {onFavorite && (
-        <button onClick={onFavorite} className="focusable absolute right-3 top-3 text-ink-faint hover:text-warn" aria-label={`Favorite ${displayName}`} aria-pressed={file.favorite}>
+        <button onClick={onFavorite} className={`focusable ${badge} right-2 text-ink-muted hover:text-warn ${file.favorite ? "" : quiet}`} aria-label={`Favorite ${displayName}`} aria-pressed={file.favorite}>
           <StarIcon filled={file.favorite} />
         </button>
       )}
-      <button onClick={onOpen} className="focusable mt-3 flex w-full flex-col items-center gap-3 text-center">
-        <FileGlyph mime={file.mimeType} />
-        <span className="line-clamp-2 break-all text-sm text-ink">{displayName}</span>
-      </button>
-      <div className="mt-3 flex items-center justify-between text-xs text-ink-faint">
-        <span>{formatBytes(file.sizeBytes)}</span>
-      </div>
     </div>
   );
 }
@@ -341,8 +337,8 @@ function FileTable({ files, selected, onToggle, onOpen, onFavorite }: {
                   <input type="checkbox" checked={selected.has(f.id)} onChange={() => onToggle(f.id)} className="h-4 w-4 accent-accent" aria-label={`Select ${displayName}`} />
                 </td>
                 <td className="px-4 py-3">
-                  <button onClick={() => onOpen(f)} className="focusable flex items-center gap-2 text-left text-ink hover:text-accent">
-                    <FileGlyph mime={f.mimeType} small />
+                  <button onClick={() => onOpen(f)} className="focusable flex items-center gap-3 text-left text-ink hover:text-accent">
+                    <Seal tag={f.seal} className="w-9 shrink-0" />
                     <span className="truncate">{displayName}</span>
                   </button>
                 </td>
@@ -381,7 +377,9 @@ function DetailsPanel({ file, folders, onClose, onFavorite, onDownload, onPrevie
   return (
     // A bottom sheet on small screens, a side column on wide ones.
     <aside className="fixed inset-x-0 bottom-0 z-30 max-h-[80vh] overflow-y-auto lg:static lg:max-h-none lg:w-72 lg:shrink-0 lg:overflow-visible">
-      <div className="card p-5 lg:sticky lg:top-24">
+      <div className="card overflow-hidden lg:sticky lg:top-8">
+        <Seal tag={file.seal} animate key={file.id} className="hidden w-full lg:block" />
+        <div className="p-5">
         <div className="flex items-start justify-between gap-3">
           <h2 className="min-w-0 break-words text-lg font-semibold leading-snug">{file.originalFilename}</h2>
           <button onClick={onClose} className="focusable rounded text-ink-muted hover:text-ink" aria-label="Close details">
@@ -393,6 +391,7 @@ function DetailsPanel({ file, folders, onClose, onFavorite, onDownload, onPrevie
           <Row k="Size" v={formatBytes(file.sizeBytes)} />
           <Row k="Added" v={formatDate(file.createdAt)} />
           {file.deletedAt && <Row k="Deleted" v={formatDate(file.deletedAt)} />}
+          {file.seal && <Row k="Seal" v={<span className="font-mono" title={file.seal}>{file.seal.slice(0, 12)}…</span>} />}
         </dl>
         {file.deletedAt ? (
           <div className="mt-5 flex flex-col gap-2">
@@ -421,12 +420,13 @@ function DetailsPanel({ file, folders, onClose, onFavorite, onDownload, onPrevie
             </div>
           </>
         )}
+        </div>
       </div>
     </aside>
   );
 }
 
-function Row({ k, v }: { k: string; v: string }) {
+function Row({ k, v }: { k: string; v: ReactNode }) {
   return (
     <div className="flex justify-between gap-2">
       <dt className="text-ink-faint">{k}</dt>
@@ -436,19 +436,6 @@ function Row({ k, v }: { k: string; v: string }) {
 }
 
 // --- glyphs ---
-function FileGlyph({ mime, small }: { mime: string; small?: boolean }) {
-  const size = small ? 18 : 30;
-  const color = mime.startsWith("image/") ? "text-accent"
-    : mime === "application/pdf" ? "text-danger"
-    : mime.startsWith("text/") || mime.includes("markdown") ? "text-ok"
-    : "text-ink-muted";
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={color}>
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z" />
-      <path d="M14 2v6h6" />
-    </svg>
-  );
-}
 function StarIcon({ filled }: { filled: boolean }) {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" className={filled ? "text-warn" : ""}>

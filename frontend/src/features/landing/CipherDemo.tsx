@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
+import { Seal } from "../../components/seal/Seal";
+import { PALETTES } from "../../components/seal/tiles";
 
 // The same scheme as backend/src/services/encryption.service.ts, run in the
-// browser: a random key encrypts the text, and a master key wraps that key.
+// browser: a random key encrypts the text and produces a 16-byte tag.
 
 interface Sealed {
   key: CryptoKey;
   iv: Uint8Array<ArrayBuffer>;
   /** Ciphertext, then the 16-byte tag. */
   bytes: Uint8Array<ArrayBuffer>;
-  wrappedKey: Uint8Array;
+  plain: Uint8Array<ArrayBuffer>;
 }
 
 const TAG_BYTES = 16;
@@ -16,23 +18,35 @@ const AES = { name: "AES-GCM", length: 256 };
 const randomIv = () => crypto.getRandomValues(new Uint8Array(12));
 const hex = (byte: number) => byte.toString(16).padStart(2, "0");
 
+const toHex = (bytes: Uint8Array) => Array.from(bytes, hex).join("");
+
+async function encrypt(plain: Uint8Array<ArrayBuffer>, key: CryptoKey, iv: Uint8Array<ArrayBuffer>) {
+  return new Uint8Array(await crypto.subtle.encrypt({ name: AES.name, iv }, key, plain));
+}
+
 async function seal(text: string): Promise<Sealed> {
-  const [key, masterKey] = await Promise.all([
-    crypto.subtle.generateKey(AES, true, ["encrypt", "decrypt"]),
-    crypto.subtle.generateKey(AES, false, ["wrapKey"]),
-  ]);
+  const key = await crypto.subtle.generateKey(AES, false, ["encrypt", "decrypt"]);
   const iv = randomIv();
-  const [bytes, wrappedKey] = await Promise.all([
-    crypto.subtle.encrypt({ name: AES.name, iv }, key, new TextEncoder().encode(text)),
-    crypto.subtle.wrapKey("raw", key, masterKey, { name: AES.name, iv: randomIv() }),
-  ]);
-  return { key, iv, bytes: new Uint8Array(bytes), wrappedKey: new Uint8Array(wrappedKey) };
+  const plain = new TextEncoder().encode(text);
+  return { key, iv, plain, bytes: await encrypt(plain, key, iv) };
+}
+
+/**
+ * The tag that would be right for altered bytes. GCM encrypts by XOR, so a
+ * changed ciphertext byte is the same change to the text; encrypting that text
+ * again under the same key and IV gives those bytes and their true tag. Only
+ * safe here, in a demo with a throwaway key: never reuse an IV for real data.
+ */
+async function tagFor({ key, iv, plain, bytes }: Sealed, stored: Uint8Array) {
+  const changed = plain.map((byte, i) => byte ^ bytes[i] ^ stored[i]);
+  return (await encrypt(changed, key, iv)).slice(-TAG_BYTES);
 }
 
 export function CipherDemo() {
   const [text, setText] = useState("Passport X4471902, expires 2031");
   const [sealed, setSealed] = useState<Sealed | null>(null);
   const [altered, setAltered] = useState<Set<number>>(new Set());
+  const [seals, setSeals] = useState<{ saved: string; now: string } | null>(null);
   // null means decryption refused.
   const [opened, setOpened] = useState<string | null>("");
 
@@ -55,6 +69,9 @@ export function CipherDemo() {
       (plain) => { if (current) setOpened(new TextDecoder().decode(plain)); },
       () => { if (current) setOpened(null); }
     );
+    void tagFor(sealed, stored).then((now) => {
+      if (current) setSeals({ saved: toHex(stored.slice(-TAG_BYTES)), now: toHex(now) });
+    });
     return () => { current = false; };
   }, [sealed, altered]);
 
@@ -67,7 +84,7 @@ export function CipherDemo() {
   const tagStart = (sealed?.bytes.length ?? 0) - TAG_BYTES;
 
   return (
-    <div className="rounded-md bg-cipher p-5 text-cipher-ink sm:p-7">
+    <div className="rounded-md border border-cipher-line bg-[#0d2017] p-5 text-cipher-ink sm:p-7">
       <label className="block">
         <span className="text-sm text-cipher-muted">Type something private</span>
         <input
@@ -117,16 +134,22 @@ export function CipherDemo() {
           );
         })}
       </div>
-      <p className="mt-3 text-sm text-cipher-muted">
-        The dimmer {TAG_BYTES} bytes are the tag that makes changes detectable. The key is stored encrypted too:{" "}
-        <span className="font-mono">{Array.from(sealed?.wrappedKey.slice(0, 6) ?? [], hex).join("")}…</span>
-      </p>
 
-      <div className="mt-6 border-t border-cipher-line pt-5" aria-live="polite">
-        <p className="text-sm text-cipher-muted">What you get back</p>
-        <p className={`mt-1 min-h-[3.1rem] break-words text-lg leading-snug ${opened === null ? "text-cipher-altered" : ""}`}>
-          {opened ?? `Refused. ${altered.size === 1 ? "One byte" : `${altered.size} bytes`} changed, so it won't open.`}
-        </p>
+      <div className="mt-6 grid grid-cols-2 gap-5 border-t border-cipher-line pt-6 sm:grid-cols-[8.5rem_8.5rem_1fr]">
+        <figure>
+          <Seal tag={seals?.saved ?? null} palette={PALETTES[0]} animate className="w-full" />
+          <figcaption className="mt-2 text-sm text-cipher-muted">Saved seal</figcaption>
+        </figure>
+        <figure>
+          <Seal tag={seals?.now ?? null} palette={PALETTES[0]} animate className="w-full" />
+          <figcaption className="mt-2 text-sm text-cipher-muted">Seal now</figcaption>
+        </figure>
+        <div className="col-span-2 min-w-0 sm:col-span-1" aria-live="polite">
+          <p className="text-sm text-cipher-muted">What you get back</p>
+          <p className={`mt-1 min-h-[4.2rem] break-words text-lg leading-snug ${opened === null ? "text-cipher-altered" : ""}`}>
+            {opened ?? "Refused. The seals don't match, so it won't open."}
+          </p>
+        </div>
       </div>
     </div>
   );

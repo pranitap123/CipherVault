@@ -1,28 +1,14 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../api";
 import { Button, Field, useToast } from "../components/ui";
-import { Wordmark } from "../components/Wordmark";
+import { SplitLayout } from "../components/layout/SplitLayout";
+import { PALETTES } from "../components/seal/tiles";
 import { useSlow } from "../lib/useSlow";
 
 /** Emailed links carry their token in the fragment, which is never sent to a server. */
 const tokenFromHash = (hash: string) => new URLSearchParams(hash.slice(1)).get("token") ?? "";
-
-function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
-  return (
-    <div className="mx-auto min-h-screen max-w-6xl px-5 sm:px-8">
-      <header className="py-6">
-        <Link to="/" className="focusable inline-block rounded-sm" aria-label="CipherVault home"><Wordmark /></Link>
-      </header>
-      <main className="mx-auto max-w-sm pb-16 pt-10 sm:pt-20">
-        <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
-        <p className="mb-8 mt-2 text-ink-muted">{subtitle}</p>
-        {children}
-      </main>
-    </div>
-  );
-}
 
 export function LoginPage() {
   const { login, loginMfa, sessionExpired } = useAuth();
@@ -55,7 +41,7 @@ export function LoginPage() {
 
   if (mfaToken) {
     return (
-      <AuthLayout title="Two-factor authentication" subtitle="Enter the code from your authenticator app, or a recovery code.">
+      <SplitLayout palette={PALETTES[4]} title="Two-factor authentication" subtitle="Enter the code from your authenticator app, or a recovery code.">
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <Field
             label="Code"
@@ -74,12 +60,13 @@ export function LoginPage() {
             Back to sign in
           </button>
         </form>
-      </AuthLayout>
+      </SplitLayout>
     );
   }
 
   return (
-    <AuthLayout
+    <SplitLayout
+      palette={PALETTES[0]}
       title="Welcome back"
       subtitle={sessionExpired ? "Your session ended. Sign in again to continue." : "Sign in to your vault."}
     >
@@ -106,7 +93,7 @@ export function LoginPage() {
           <Link to="/register" className="link">Create an account</Link>
         </p>
       </form>
-    </AuthLayout>
+    </SplitLayout>
   );
 }
 
@@ -129,7 +116,7 @@ export function RegisterPage() {
   };
 
   return (
-    <AuthLayout title="Create your vault" subtitle="Free, with 5 GB of space. Only an email address is needed.">
+    <SplitLayout palette={PALETTES[2]} title="Create your vault" subtitle="Free, with 5 GB of space. Only an email address is needed.">
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
         <Field label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
@@ -149,7 +136,7 @@ export function RegisterPage() {
           <Link to="/login" className="link">Sign in</Link>
         </p>
       </form>
-    </AuthLayout>
+    </SplitLayout>
   );
 }
 
@@ -168,7 +155,7 @@ export function ForgotPasswordPage() {
   };
 
   return (
-    <AuthLayout title="Reset password" subtitle="We'll email you a reset link.">
+    <SplitLayout palette={PALETTES[1]} title="Reset password" subtitle="We'll email you a reset link.">
       {sent ? (
         <div className="card p-5 text-sm text-ink-muted">
           If an account exists for <span className="text-ink">{email}</span>, a reset link is on its way.
@@ -183,7 +170,7 @@ export function ForgotPasswordPage() {
           <Link to="/login" className="link self-center text-sm">Back to sign in</Link>
         </form>
       )}
-    </AuthLayout>
+    </SplitLayout>
   );
 }
 
@@ -207,7 +194,7 @@ export function ResetPasswordPage() {
   };
 
   return (
-    <AuthLayout title="Choose a new password" subtitle="You'll be signed out everywhere else.">
+    <SplitLayout palette={PALETTES[1]} title="Choose a new password" subtitle="You'll be signed out everywhere else.">
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         {!token && (
           <div className="card border-warn/40 p-3 text-xs text-warn">
@@ -226,7 +213,7 @@ export function ResetPasswordPage() {
         />
         <Button type="submit" loading={loading} disabled={!token}>Update password</Button>
       </form>
-    </AuthLayout>
+    </SplitLayout>
   );
 }
 
@@ -251,7 +238,7 @@ export function VerifyEmailPage() {
   };
 
   return (
-    <AuthLayout title="Verify your email" subtitle="This confirms the address belongs to you.">
+    <SplitLayout palette={PALETTES[5]} title="Verify your email" subtitle="This confirms the address belongs to you.">
       <div className="card p-5 text-sm text-ink-muted">
         {status === "verifying" && <p>Checking your link…</p>}
         {status === "done" && <p className="text-ok">Your email is verified.</p>}
@@ -264,6 +251,6 @@ export function VerifyEmailPage() {
           <Button className="mt-4" onClick={proceed}>{user ? "Go to dashboard" : "Sign in"}</Button>
         )}
       </div>
-    </AuthLayout>
+    </SplitLayout>
   );
 }

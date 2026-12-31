@@ -22,6 +22,8 @@ export interface VaultFile {
   mimeType: string;
   sizeBytes: number;
   favorite: boolean;
+  /** The authentication tag in hex. Null for files from before version 2. */
+  seal: string | null;
   deletedAt: string | null;
   createdAt: string; // ISO
   updatedAt: string; // ISO
@@ -99,6 +101,7 @@ export type SharedFileInfo =
       originalFilename: string;
       mimeType: string;
       sizeBytes: string;
+      seal: string | null;
     };
 
 export interface AuditLog {

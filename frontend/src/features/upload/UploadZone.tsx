@@ -2,6 +2,7 @@ import { useRef, useState, type DragEvent } from "react";
 import { api } from "../../api";
 import { formatBytes } from "../../lib/format";
 import { Button, Spinner } from "../../components/ui";
+import { Seal, SealProgress } from "../../components/seal/Seal";
 import type { VaultFile } from "../../types";
 
 type QueueItem = {
@@ -10,6 +11,7 @@ type QueueItem = {
   progress: number;
   state: "queued" | "uploading" | "done" | "error";
   error?: string;
+  uploaded?: VaultFile;
 };
 
 const ACCEPT = "application/pdf,image/png,image/jpeg";
@@ -31,9 +33,9 @@ export function UploadZone({ folderId, onUploaded }: {
       patch(item.id, { progress: frac })
     );
     if (res.ok) {
-      patch(item.id, { state: "done", progress: 1 });
+      patch(item.id, { state: "done", progress: 1, uploaded: res.data });
       onUploaded(res.data);
-      setTimeout(() => setQueue((q) => q.filter((x) => x.id !== item.id)), 1500);
+      setTimeout(() => setQueue((q) => q.filter((x) => x.id !== item.id)), 2500);
     } else {
       patch(item.id, { state: "error", error: res.error.message });
     }
@@ -63,7 +65,7 @@ export function UploadZone({ folderId, onUploaded }: {
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
-        className={`flex flex-wrap items-center gap-x-4 gap-y-3 rounded-md border border-dashed px-5 py-4 ${
+        className={`flex flex-wrap items-center gap-x-4 gap-y-3 rounded-md border-2 border-dashed px-5 py-5 ${
           dragOver ? "border-accent bg-accent-soft" : "border-line-strong"
         }`}
       >
@@ -87,18 +89,13 @@ export function UploadZone({ folderId, onUploaded }: {
         <ul className="mt-3 flex flex-col gap-2">
           {queue.map((it) => (
             <li key={it.id} className="card flex items-center gap-3 px-4 py-3">
+              {it.uploaded
+                ? <Seal tag={it.uploaded.seal} animate className="w-12 shrink-0" />
+                : <SealProgress fraction={it.state === "error" ? 0 : it.progress} className="w-12 shrink-0" />}
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-sm text-ink">{it.file.name}</span>
                   <span className="shrink-0 text-xs text-ink-faint">{formatBytes(it.file.size)}</span>
-                </div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle">
-                  <div
-                    className={`h-full rounded-full transition-all ${
-                      it.state === "error" ? "bg-danger" : "bg-accent"
-                    }`}
-                    style={{ width: `${Math.round(it.progress * 100)}%` }}
-                  />
                 </div>
                 {it.state === "error" && (
                   <p className="mt-1 text-xs text-danger">{it.error}</p>
@@ -107,7 +104,7 @@ export function UploadZone({ folderId, onUploaded }: {
               <div className="shrink-0">
                 {it.state === "uploading" && <Spinner size={16} />}
                 {it.state === "done" && (
-                  <span className="text-xs font-medium text-ok">Done</span>
+                  <span className="text-xs font-medium text-ok">Sealed</span>
                 )}
                 {it.state === "error" && (
                   <Button variant="subtle" onClick={() => runUpload(it)}>Retry</Button>

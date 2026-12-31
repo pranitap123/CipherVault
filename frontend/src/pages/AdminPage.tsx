@@ -80,24 +80,24 @@ export function AdminPage() {
 
   return (
     <div>
-      <h1 className="text-3xl font-semibold tracking-tight">Admin</h1>
+      <h1 className="display text-4xl sm:text-5xl">Admin</h1>
       {user?.isDemo && (
         <p className="mt-2 text-ink-muted">You're using the demo admin, so this shows demo accounts and their files only.</p>
       )}
 
       <div className="mt-8 grid gap-x-12 gap-y-10 lg:grid-cols-2">
         <section>
-          <h2 className="mb-3 text-xl font-semibold">Members</h2>
+          <h2 className="display mb-3 text-2xl">Members</h2>
           <UsersPanel users={users} currentUserId={user?.id ?? ""} onRoleChange={handleRoleChange} />
         </section>
         <section>
-          <h2 className="mb-3 text-xl font-semibold">Everyone's files</h2>
+          <h2 className="display mb-3 text-2xl">Everyone's files</h2>
           <FilesPanel files={files} users={users} onDelete={setDeleting} />
         </section>
       </div>
 
       <section className="mt-14">
-        <h2 className="mb-4 text-xl font-semibold">Audit log</h2>
+        <h2 className="display mb-4 text-2xl">Audit log</h2>
         <AuditPanel load={api.auditLogs} users={users} />
       </section>
 
