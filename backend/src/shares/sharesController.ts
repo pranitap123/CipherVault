@@ -54,12 +54,16 @@ export async function createShare(req: Request, res: Response) {
 export async function listShares(req: Request, res: Response) {
     const shares = await prisma.shareLink.findMany({
         where: { ownerId: authOf(req).userId, revokedAt: null, expiresAt: { gt: new Date() } },
-        include: { file: { select: { originalFilename: true } } },
+        include: { file: { select: { originalFilename: true, authTag: true } } },
         orderBy: { createdAt: "desc" },
         take: 200,
     });
     res.json({
-        shares: shares.map((share) => ({ ...presentShare(share), originalFilename: share.file.originalFilename })),
+        shares: shares.map(({ file, ...share }) => ({
+            ...presentShare(share),
+            originalFilename: file.originalFilename,
+            seal: sealOf(file.authTag),
+        })),
     });
 }
 

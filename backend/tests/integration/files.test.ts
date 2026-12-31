@@ -289,7 +289,9 @@ describe("share links", () => {
         const { user, share } = await shared();
         const stranger = await signUp();
         expect((await as(stranger, "delete", `/shares/${share.id}`)).status).toBe(404);
-        expect((await as(user, "get", "/shares")).body.shares).toHaveLength(1);
+        expect((await as(user, "get", "/shares")).body.shares).toEqual([
+            expect.objectContaining({ originalFilename: "report.pdf", seal: expect.stringMatching(/^[0-9a-f]{32}$/) }),
+        ]);
         expect((await as(stranger, "get", "/shares")).body.shares).toEqual([]);
     });
 });
