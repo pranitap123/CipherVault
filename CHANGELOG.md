@@ -12,6 +12,7 @@
 - Audit log filters by date, action and user, and an activity page for each account
 - Background jobs on BullMQ, with a separate worker
 - S3-compatible storage, and a storage quota per user
+- Seals: each file's authentication tag, returned by the API as `seal` and drawn as tiles across the web app
 - File previews, and sample documents in the demo accounts
 - OpenTelemetry traces, Prometheus metrics and alert rules
 - CI for GitHub and GitLab, and browser tests against the production images

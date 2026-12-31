@@ -24,6 +24,7 @@ CipherVault is an encrypted file storage platform with role-based access control
 - Scoped, expiring access tokens for scripts
 
 ### Files
+- A seal for every file: its 16-byte authentication tag, drawn as 16 tiles
 - Folders, favorites, search, previews, renaming, and a trash that empties itself after 30 days
 - Share links with an expiry, an optional password and a download limit
 - Storage on local disk or any S3-compatible service
@@ -118,7 +119,7 @@ cd backend
 npm run test:coverage
 ```
 
-109 unit and integration tests run against real PostgreSQL and Redis and cover 95% of lines. They need PostgreSQL with a `ciphervault_test` database and Redis; override the addresses with `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
+110 unit and integration tests run against real PostgreSQL and Redis and cover 95% of lines. They need PostgreSQL with a `ciphervault_test` database and Redis; override the addresses with `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
 
 11 browser tests run against the production images. Start the stack with `RATE_LIMIT_AUTH_MAX=100` in `.env`, seed it, then:
 
