@@ -29,6 +29,7 @@ export const fileFields = {
     mimeType: true,
     sizeBytes: true,
     favorite: true,
+    authTag: true,
     deletedAt: true,
     createdAt: true,
     updatedAt: true,
@@ -36,8 +37,15 @@ export const fileFields = {
 
 type FileMetadata = Prisma.FileGetPayload<{ select: typeof fileFields }>;
 
+/** The GCM tag in hex. It isn't secret: without the key it can't be used to forge or read anything. */
+export const sealOf = (authTag: Uint8Array | null) => (authTag ? Buffer.from(authTag).toString("hex") : null);
+
 /** BigInt has no JSON representation, so sizes travel as strings. */
-export const presentFile = (file: FileMetadata) => ({ ...file, sizeBytes: file.sizeBytes.toString() });
+export const presentFile = ({ authTag, ...file }: FileMetadata) => ({
+    ...file,
+    sizeBytes: file.sizeBytes.toString(),
+    seal: sealOf(authTag),
+});
 
 async function assertFolderOwned(tx: Prisma.TransactionClient, ownerId: string, folderId: string) {
     if (!(await tx.folder.findFirst({ where: { id: folderId, ownerId } }))) throw ApiError.notFound("Folder");

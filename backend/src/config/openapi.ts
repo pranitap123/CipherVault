@@ -182,7 +182,7 @@ export const openApiDocument = {
             User: object({ id: uuid, email: string, name: string, role: { type: "string", enum: ["USER", "ADMIN"] }, emailVerified: boolean, mfaEnabled: boolean, isDemo: boolean, createdAt: dateTime }),
             UserResponse: object({ user: ref("User") }),
             Session: object({ user: ref("User"), tokens: object({ accessToken: string, expiresIn: { type: "integer" } }) }),
-            File: object({ id: uuid, ownerId: uuid, folderId: nullable(uuid), filename: string, originalFilename: string, mimeType: string, sizeBytes: { type: "string", example: "245760" }, favorite: boolean, deletedAt: nullable(dateTime), createdAt: dateTime, updatedAt: dateTime }),
+            File: object({ id: uuid, ownerId: uuid, folderId: nullable(uuid), filename: string, originalFilename: string, mimeType: string, sizeBytes: { type: "string", example: "245760" }, favorite: boolean, seal: nullable(string), deletedAt: nullable(dateTime), createdAt: dateTime, updatedAt: dateTime }),
             FileResponse: object({ file: ref("File") }),
             FilePage: pageOf("files", "File"),
             AuditLog: object({ id: string, action: string, resource: nullable(string), userId: nullable(uuid), userEmail: nullable(string), ip: nullable(string), requestId: nullable(string), createdAt: dateTime }),

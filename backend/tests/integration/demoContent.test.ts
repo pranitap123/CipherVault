@@ -9,7 +9,7 @@ it("fills empty demo accounts with documents that open, and only once", async ()
 
     const { body } = await api().get("/files").set("Authorization", member.bearer);
     for (const [name, signature] of [["CV.pdf", "%PDF"], ["Floor plan.png", "PNG"]]) {
-        const file = body.files.find((f: { originalFilename: string }) => f.originalFilename === name);
+        const file = body.files.find((f: { originalFilename: string; seal: string }) => f.originalFilename === name);
         const res = await api().get(`/files/${file.id}`).set("Authorization", member.bearer).buffer().parse((r, done) => {
             const chunks: Buffer[] = [];
             r.on("data", (chunk) => chunks.push(chunk));

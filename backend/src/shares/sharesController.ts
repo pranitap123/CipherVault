@@ -6,7 +6,7 @@ import { auditService } from "../audit/auditService.js";
 import { AuditAction } from "../audit/audit.types.js";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { sendFile } from "../files/filesController.js";
-import { getOwnedFile, readFile } from "../files/filesService.js";
+import { getOwnedFile, readFile, sealOf } from "../files/filesService.js";
 import { authOf } from "../middlewares/authenticate.js";
 import { hashToken, randomToken } from "../utils/tokens.js";
 
@@ -100,6 +100,7 @@ export async function describeShare(req: Request, res: Response) {
                   originalFilename: file.originalFilename,
                   mimeType: file.mimeType,
                   sizeBytes: file.sizeBytes.toString(),
+                  seal: sealOf(file.authTag),
               }
     );
 }

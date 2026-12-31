@@ -16,7 +16,7 @@ const exists = (key: string) => fs.access(blobPath(key)).then(() => true, () => 
 async function uploaded(user: TestUser, name?: string, folderId?: string) {
     const res = await upload(user, name, PDF, folderId);
     expect(res.status).toBe(201);
-    return res.body.file as { id: string; filename: string; originalFilename: string };
+    return res.body.file as { id: string; filename: string; originalFilename: string; seal: string };
 }
 
 describe("upload and download", () => {
@@ -31,6 +31,17 @@ describe("upload and download", () => {
         expect((res.body as Buffer).equals(PDF)).toBe(true);
         expect(res.headers["content-type"]).toBe("application/pdf");
         expect(res.headers["cache-control"]).toBe("private, no-store");
+    });
+
+    it("returns the authentication tag as the file's seal", async () => {
+        const user = await signUp();
+        const [first, second] = [await uploaded(user), await uploaded(user)];
+        const row = await prisma.file.findUniqueOrThrow({ where: { id: first.id } });
+        expect(first.seal).toBe(Buffer.from(row.authTag!).toString("hex"));
+        expect(first.seal).toMatch(/^[0-9a-f]{32}$/);
+        expect(first).not.toHaveProperty("authTag");
+        // The same content still gets its own key, so its own seal.
+        expect(second.seal).not.toBe(first.seal);
     });
 
     it("handles names with quotes and non-Latin characters safely", async () => {
@@ -138,7 +149,7 @@ describe("listing", () => {
         await as(user, "patch", `/files/${other.id}`).send({ favorite: true });
 
         const names = async (query: string) =>
-            (await as(user, "get", `/files?${query}`)).body.files.map((f: { originalFilename: string }) => f.originalFilename);
+            (await as(user, "get", `/files?${query}`)).body.files.map((f: { originalFilename: string; seal: string }) => f.originalFilename);
         expect(await names("search=return")).toEqual(["2025 Return.pdf"]);
         expect(await names("search=%25")).toEqual([]);
         expect(await names("favorite=true")).toEqual(["holiday.pdf"]);
