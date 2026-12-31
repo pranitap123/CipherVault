@@ -1,11 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AdminUser, ApiResult, AuditFilter, AuditLog, AuditPage } from "../../types";
-import { AUDIT_ACTIONS, formatAction, formatDateTime } from "../../lib/format";
+import { AUDIT_ACTIONS, formatAction, formatDay, formatTime } from "../../lib/format";
+import { ActionTile } from "./ActionTile";
 import { Button, Field, Select, Spinner } from "../../components/ui";
 
 /** Date inputs give a local calendar day; the API takes instants. */
 const dayStart = (day: string) => (day ? new Date(`${day}T00:00:00`).toISOString() : undefined);
 const dayEnd = (day: string) => (day ? new Date(`${day}T23:59:59.999`).toISOString() : undefined);
+
+/** The API returns the newest first, so each day's entries are already together. */
+function byDay(logs: AuditLog[]) {
+  const days = new Map<string, AuditLog[]>();
+  for (const log of logs) {
+    const day = formatDay(log.createdAt);
+    days.set(day, [...(days.get(day) ?? []), log]);
+  }
+  return [...days];
+}
 
 export function AuditPanel({ load, users }: {
   /** Must be stable between renders. */
@@ -79,23 +90,30 @@ export function AuditPanel({ load, users }: {
       ) : logs.length === 0 && !error ? (
         <p className="py-8 text-center text-sm text-ink-faint">No matching activity.</p>
       ) : (
-        <ul className="mt-4 divide-y divide-line border-t border-line">
-          {logs.map((log) => (
-            <li key={log.id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5">
-              <span className="min-w-0 break-words">
-                <span className="font-medium">{formatAction(log.action)}</span>
-                {log.resource && <span className="text-ink-muted"> {log.resource}</span>}
-              </span>
-              <span className="text-sm text-ink-faint">
-                {users && `${log.userEmail ?? "deleted user"} · `}
-                {log.ip && `${log.ip} · `}
-                {formatDateTime(log.createdAt)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        byDay(logs).map(([day, entries]) => (
+          <section key={day} className="mt-8">
+            <h3 className="font-display text-lg font-bold">{day}</h3>
+            <ul className="mt-2 divide-y divide-line border-y border-line">
+              {entries.map((log) => (
+                <li key={log.id} className="flex items-center gap-4 py-3">
+                  <ActionTile action={log.action} />
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words">
+                      <span className="font-medium">{formatAction(log.action)}</span>
+                      {log.resource && <span className="text-ink-muted"> {log.resource}</span>}
+                    </p>
+                    <p className="truncate text-sm text-ink-faint">
+                      {[users && (log.userEmail ?? "Deleted user"), log.ip].filter(Boolean).join(", ")}
+                    </p>
+                  </div>
+                  <time dateTime={log.createdAt} className="shrink-0 text-sm tabular-nums text-ink-muted">{formatTime(log.createdAt)}</time>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
       )}
-      {cursor && <Button variant="subtle" className="mt-4" onClick={loadMore}>Load more</Button>}
+      {cursor && <Button variant="subtle" className="mt-6" onClick={loadMore}>Load more</Button>}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { AdminUser, Role } from "../../types";
+import { PersonTile } from "../../components/seal/PersonTile";
 import { formatDate } from "../../lib/format";
 
 export function UsersPanel({ users, currentUserId, onRoleChange }: {
@@ -10,7 +11,8 @@ export function UsersPanel({ users, currentUserId, onRoleChange }: {
     <ul className="divide-y divide-line border-y border-line">
       {users.map((user) => (
         <li key={user.id} className="flex items-center justify-between gap-4 py-3">
-          <div className="min-w-0">
+          <PersonTile id={user.id} className="w-11" />
+          <div className="min-w-0 flex-1">
             <p className="truncate">{user.email}</p>
             <p className="text-sm text-ink-faint">Joined {formatDate(user.createdAt)}</p>
           </div>

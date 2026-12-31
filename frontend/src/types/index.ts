@@ -87,6 +87,7 @@ export interface ShareLink {
   id: string;
   fileId: string;
   originalFilename: string;
+  seal: string | null;
   hasPassword: boolean;
   expiresAt: string;
   maxDownloads: number | null;

@@ -3,6 +3,8 @@ import { useLocation } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../context/AuthContext";
 import { Button, Field, useToast } from "../components/ui";
+import { Band } from "../components/seal/Band";
+import { PersonTile } from "../components/seal/PersonTile";
 import { TileField } from "../components/seal/TileField";
 import { PALETTES } from "../components/seal/tiles";
 import type { User } from "../types";
@@ -104,7 +106,10 @@ function ProfileTab() {
 
   return (
     <div className="card max-w-lg p-6">
-      <h2 className="mb-4 text-lg font-semibold">Profile</h2>
+      <div className="mb-6 flex items-center gap-4">
+        {user && <PersonTile id={user.id} className="w-20" />}
+        <h2 className="display text-2xl">Profile</h2>
+      </div>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <Field label="Name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
         <Field label="Email" value={user?.email ?? ""} disabled />
@@ -149,7 +154,7 @@ function PasswordCard() {
 
   return (
     <div className="card max-w-lg p-6">
-      <h2 className="mb-4 text-lg font-semibold">Change password</h2>
+      <h2 className="display mb-5 text-2xl">Change password</h2>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <Field label="Current password" type="password" required value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
         <Field label="New password" type="password" required value={next} onChange={(e) => setNext(e.target.value)} error={error ?? undefined} hint="At least 8 characters." autoComplete="new-password" />
@@ -161,9 +166,12 @@ function PasswordCard() {
 
 function ActivityTab() {
   return (
-    <div className="card p-6">
-      <h2 className="mb-4 text-lg font-semibold">Account activity</h2>
-      <AuditPanel load={api.myActivity} />
-    </div>
+    <section>
+      <Band look="mint">
+        <h2 className="display text-3xl">Activity</h2>
+        <p className="mt-2 max-w-md text-lg">Everything done with your account. If you don't recognize something, change your password.</p>
+      </Band>
+      <div className="mt-6"><AuditPanel load={api.myActivity} /></div>
+    </section>
   );
 }

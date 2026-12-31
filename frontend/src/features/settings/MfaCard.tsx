@@ -74,7 +74,7 @@ export function MfaCard() {
 
   return (
     <div className="card max-w-lg p-6">
-      <h2 className="text-lg font-semibold">Two-factor authentication</h2>
+      <h2 className="display text-2xl">Two-factor authentication</h2>
 
       {step.name === "idle" && (
         <>

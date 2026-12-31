@@ -5,6 +5,8 @@ import { ConfirmDialog, Spinner, useToast } from "../components/ui";
 import { UsersPanel } from "../features/admin/UsersPanel";
 import { FilesPanel } from "../features/admin/FilesPanel";
 import { AuditPanel } from "../features/audit/AuditPanel";
+import { Band } from "../components/seal/Band";
+import { formatBytes } from "../lib/format";
 import type { AdminFile, AdminUser } from "../types";
 
 export function AdminPage() {
@@ -80,17 +82,22 @@ export function AdminPage() {
 
   return (
     <div>
-      <h1 className="display text-4xl sm:text-5xl">Admin</h1>
-      {user?.isDemo && (
-        <p className="mt-2 text-ink-muted">You're using the demo admin, so this shows demo accounts and their files only.</p>
-      )}
+      <Band look="blue">
+        <h1 className="display text-4xl sm:text-6xl">Admin</h1>
+        <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4">
+          <Total label={users.length === 1 ? "member" : "members"} value={users.length} />
+          <Total label={files.length === 1 ? "file" : "files"} value={files.length} />
+          <Total label="stored" value={formatBytes(files.reduce((sum, file) => sum + file.sizeBytes, 0))} />
+        </dl>
+        {user?.isDemo && <p className="mt-6">This is the demo admin, so it only sees demo accounts and their files.</p>}
+      </Band>
 
-      <div className="mt-8 grid gap-x-12 gap-y-10 lg:grid-cols-2">
-        <section>
+      <div className="mt-10 grid gap-x-12 gap-y-10 lg:grid-cols-2">
+        <section className="min-w-0">
           <h2 className="display mb-3 text-2xl">Members</h2>
           <UsersPanel users={users} currentUserId={user?.id ?? ""} onRoleChange={handleRoleChange} />
         </section>
-        <section>
+        <section className="min-w-0">
           <h2 className="display mb-3 text-2xl">Everyone's files</h2>
           <FilesPanel files={files} users={users} onDelete={setDeleting} />
         </section>
@@ -110,6 +117,15 @@ export function AdminPage() {
           onClose={() => setDeleting(null)}
         />
       )}
+    </div>
+  );
+}
+
+function Total({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div className="flex flex-col-reverse">
+      <dt>{label}</dt>
+      <dd className="font-display text-3xl font-bold tabular-nums">{value}</dd>
     </div>
   );
 }

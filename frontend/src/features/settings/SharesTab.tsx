@@ -1,8 +1,9 @@
 import { api } from "../../api";
+import { Seal } from "../../components/seal/Seal";
 import { Button, useToast } from "../../components/ui";
-import { formatDateTime } from "../../lib/format";
+import { formatDateTime, formatFromNow } from "../../lib/format";
 import { useLoad } from "../../lib/useLoad";
-import { ListCard } from "./ListCard";
+import { ListSection } from "./ListSection";
 
 export function SharesTab() {
   const { push } = useToast();
@@ -15,25 +16,32 @@ export function SharesTab() {
   };
 
   return (
-    <ListCard
+    <ListSection
+      look="mustard"
       title="Shared links"
-      description="Anyone with one of these links can download the file."
+      description="Anyone with one of these links can download the file until it expires."
       items={data}
       error={error}
       empty="No active links. Share a file from its details panel."
     >
-      {(share) => (
-        <>
-          <div className="min-w-0">
-            <p className="truncate">{share.originalFilename}</p>
-            <p className="text-xs text-ink-faint">
-              {share.downloadCount}{share.maxDownloads !== null && ` of ${share.maxDownloads}`} downloads
-              {share.hasPassword && " · password"} · expires {formatDateTime(share.expiresAt)}
-            </p>
-          </div>
-          <Button variant="ghost" onClick={() => revoke(share.id)}>Revoke</Button>
-        </>
+      {(shares) => (
+        <ul className="divide-y divide-line border-y border-line">
+          {shares.map((share) => (
+            <li key={share.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 py-5">
+              <Seal tag={share.seal} className="w-20 shrink-0" />
+              <div className="min-w-0 flex-1 basis-48">
+                <h3 className="truncate text-lg font-semibold">{share.originalFilename}</h3>
+                <p className="mt-0.5 text-[15px] text-ink-muted">
+                  {share.downloadCount}{share.maxDownloads !== null && ` of ${share.maxDownloads}`} downloads
+                  {share.hasPassword && ", password protected"}
+                </p>
+                <p className="text-sm text-ink-faint" title={formatDateTime(share.expiresAt)}>Expires {formatFromNow(share.expiresAt)}</p>
+              </div>
+              <Button variant="subtle" onClick={() => revoke(share.id)}>Revoke</Button>
+            </li>
+          ))}
+        </ul>
       )}
-    </ListCard>
+    </ListSection>
   );
 }

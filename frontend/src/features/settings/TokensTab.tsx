@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { api } from "../../api";
+import { API_URL } from "../../api/session";
 import type { TokenScope } from "../../types";
 import { Button, CopyField, Dialog, Field, Select, useToast } from "../../components/ui";
-import { formatDate } from "../../lib/format";
+import { formatDate, formatFromNow } from "../../lib/format";
 import { useLoad } from "../../lib/useLoad";
-import { ListCard } from "./ListCard";
+import { ListSection, ON_BAND } from "./ListSection";
 
 const SCOPES: { id: TokenScope; label: string }[] = [
-  { id: "files:read", label: "Read — list and download files" },
-  { id: "files:write", label: "Write — upload, change and delete files" },
+  { id: "files:read", label: "Read: list and download files" },
+  { id: "files:write", label: "Write: upload, change and delete files" },
 ];
 
 export function TokensTab() {
@@ -24,29 +25,79 @@ export function TokensTab() {
 
   return (
     <>
-      <ListCard
+      <ListSection
+        look="pink"
         title="Access tokens"
-        description="For scripts and tools that use the API on your behalf."
+        description="Let your own scripts work with your files, without your password."
         items={data}
         error={error}
         empty="No access tokens."
-        action={<Button variant="subtle" onClick={() => setCreating(true)}>New token</Button>}
+        action={<Button className={ON_BAND} onClick={() => setCreating(true)}>New token</Button>}
       >
-        {(token) => (
-          <>
-            <div className="min-w-0">
-              <p className="truncate">{token.name} <span className="font-mono text-xs text-ink-faint">{token.hint}…</span></p>
-              <p className="text-xs text-ink-faint">
-                {token.scopes.join(", ")} · expires {formatDate(token.expiresAt)} ·{" "}
-                {token.lastUsedAt ? `last used ${formatDate(token.lastUsedAt)}` : "never used"}
-              </p>
-            </div>
-            <Button variant="ghost" onClick={() => revoke(token.id)}>Revoke</Button>
-          </>
+        {(tokens) => (
+          <ul className="divide-y divide-line border-y border-line">
+            {tokens.map((token) => (
+              <li key={token.id} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 py-5">
+                <div className="min-w-0">
+                  <h3 className="truncate text-lg font-semibold">{token.name}</h3>
+                  <p className="mt-0.5 text-[15px] text-ink-muted">
+                    <span className="font-mono text-sm">{token.hint}…</span>, {describeScopes(token.scopes)}
+                  </p>
+                  <p className="text-sm text-ink-faint">
+                    Expires {formatFromNow(token.expiresAt)}, {token.lastUsedAt ? `last used ${formatDate(token.lastUsedAt)}` : "never used"}
+                  </p>
+                </div>
+                <Button variant="subtle" onClick={() => revoke(token.id)}>Revoke</Button>
+              </li>
+            ))}
+          </ul>
         )}
-      </ListCard>
+      </ListSection>
+      <Examples />
       {creating && <NewTokenDialog onClose={() => { setCreating(false); void reload(); }} />}
     </>
+  );
+}
+
+const describeScopes = (scopes: TokenScope[]) =>
+  [scopes.includes("files:read") && "can read", scopes.includes("files:write") && "can write"].filter(Boolean).join(" and ");
+
+const EXAMPLES = [
+  { title: "List your files", command: `curl ${API_URL}/files \\\n  -H "Authorization: Bearer $CIPHERVAULT_TOKEN"` },
+  { title: "Upload one (needs write permission)", command: `curl ${API_URL}/files \\\n  -H "Authorization: Bearer $CIPHERVAULT_TOKEN" \\\n  -F "file=@report.pdf"` },
+];
+
+function Examples() {
+  const { push } = useToast();
+  const copy = (text: string) =>
+    navigator.clipboard.writeText(text).then(
+      () => push({ kind: "ok", text: "Copied." }),
+      () => push({ kind: "error", text: "Couldn't copy. Select the text instead." })
+    );
+  return (
+    <section className="mt-8 rounded-md bg-cipher p-6 text-cipher-ink sm:p-8">
+      <h2 className="display text-2xl">Use one from a script</h2>
+      <p className="mt-2 text-cipher-muted">
+        Keep the token in an environment variable, not in your code.{" "}
+        <a href={`${API_URL}/api-docs`} className="focusable rounded-sm text-cipher-ink underline underline-offset-4">API documentation</a>
+      </p>
+      {EXAMPLES.map(({ title, command }) => (
+        <div key={title} className="mt-6">
+          <div className="flex items-center justify-between gap-4">
+            <h3 className="font-medium">{title}</h3>
+            <button
+              type="button"
+              onClick={() => void copy(command)}
+              aria-label={`Copy: ${title}`}
+              className="focusable rounded-sm text-cipher-muted underline underline-offset-4 hover:text-cipher-ink"
+            >
+              Copy
+            </button>
+          </div>
+          <pre className="mt-2 overflow-x-auto rounded border border-cipher-line bg-cipher-raised p-4 font-mono text-sm leading-relaxed">{command}</pre>
+        </div>
+      ))}
+    </section>
   );
 }
 
