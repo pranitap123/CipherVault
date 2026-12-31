@@ -313,12 +313,3 @@ MIT License — See LICENSE file
 - Portfolio: https://portfolio-site-chi-plum.vercel.app/
 
 ---
-
-## 🙏 Acknowledgments
-
-Built with:
-- Anthropic Claude (architecture, code review, guidance)
-- Render (backend hosting)
-- Vercel (frontend hosting)
-- PostgreSQL (data persistence)
-- Docker (containerization)
