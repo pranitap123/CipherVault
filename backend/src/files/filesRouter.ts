@@ -1,201 +1,36 @@
 import multer from "multer";
 import { Router } from "express";
+import { env } from "../config/env.js";
 import { authenticate } from "../middlewares/authenticate.js";
-import {
-    uploadFile,
-    downloadFile,
-    listFiles,
-    deleteFile,
-    storageStats,
-} from "./filesController.js";
-import { fileIdSchema } from "../validations/file.validation.js";
-import {
-    validateParams,
-    validateFileUpload,
-} from "../middlewares/validation.js";
+import { idParams, validate, validateParams } from "../middlewares/validation.js";
+import { createShareSchema } from "../shares/shares.validation.js";
+import { createShare } from "../shares/sharesController.js";
+import { updateFileSchema } from "./files.validation.js";
+import * as controller from "./filesController.js";
 
 const upload = multer({
     storage: multer.memoryStorage(),
+    // Enforced while streaming, so an oversized upload never fills memory.
+    limits: { fileSize: env.MAX_UPLOAD_BYTES, files: 1, fields: 5, fieldSize: 1024 },
+    defParamCharset: "utf8",
 });
 
-const fileRouter = Router();
+const router = Router();
+const read = authenticate("files:read");
+const write = authenticate("files:write");
+const hasId = validateParams(idParams);
 
-/**
- * @openapi
- * /files:
- *   post:
- *     tags:
- *       - Files
- *     summary: Upload a file
- *     description: Uploads and securely stores a file for the authenticated user.
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         multipart/form-data:
- *           schema:
- *             type: object
- *             required:
- *               - file
- *             properties:
- *               file:
- *                 type: string
- *                 format: binary
- *     responses:
- *       201:
- *         description: File uploaded successfully
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/UploadFileResponse'
- *       400:
- *         description: Invalid file or validation failed
- *       401:
- *         description: Unauthorized
- */
-fileRouter.post(
-    "/",
-    authenticate,
-    upload.single("file"),
-    validateFileUpload,
-    uploadFile
-);
+router.post("/", write, upload.single("file"), controller.uploadFile);
+router.get("/", read, controller.listFiles);
+router.get("/stats", read, controller.storageStats);
+router.delete("/trash", write, controller.emptyTrash);
 
-/**
- * @openapi
- * /files/stats:
- *   get:
- *     tags:
- *       - Files
- *     summary: Get storage statistics
- *     description: Returns storage usage statistics for the authenticated user.
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: Storage statistics retrieved successfully
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 usedBytes:
- *                   type: number
- *                 quotaBytes:
- *                   type: number
- *                 fileCount:
- *                   type: number
- *       401:
- *         description: Unauthorized
- */
-fileRouter.get(
-    "/stats",
-    authenticate,
-    storageStats
-);
+router.get("/:id", read, hasId, controller.downloadFile);
+router.patch("/:id", write, hasId, validate(updateFileSchema), controller.updateFile);
+router.delete("/:id", write, hasId, controller.deleteFile);
+router.post("/:id/restore", write, hasId, controller.restoreFile);
 
-/**
- * @openapi
- * /files:
- *   get:
- *     tags:
- *       - Files
- *     summary: List user files
- *     description: Returns all files belonging to the authenticated user.
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: Files retrieved successfully
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ListFilesResponse'
- *       401:
- *         description: Unauthorized
- */
-fileRouter.get(
-    "/",
-    authenticate,
-    listFiles
-);
+// Session only: a scoped token shouldn't be able to make files public.
+router.post("/:id/shares", authenticate(), hasId, validate(createShareSchema), createShare);
 
-/**
- * @openapi
- * /files/{id}:
- *   get:
- *     tags:
- *       - Files
- *     summary: Download a file
- *     description: Downloads a previously uploaded file.
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         description: File ID
- *         schema:
- *           type: string
- *     responses:
- *       200:
- *         description: File downloaded successfully
- *         content:
- *           application/octet-stream:
- *             schema:
- *               type: string
- *               format: binary
- *       400:
- *         description: Invalid file ID
- *       401:
- *         description: Unauthorized
- *       404:
- *         description: File not found
- */
-fileRouter.get(
-    "/:id",
-    authenticate,
-    validateParams(fileIdSchema),
-    downloadFile
-);
-
-/**
- * @openapi
- * /files/{id}:
- *   delete:
- *     tags:
- *       - Files
- *     summary: Delete a file
- *     description: Deletes a file owned by the authenticated user.
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         description: File ID
- *         schema:
- *           type: string
- *     responses:
- *       200:
- *         description: File deleted successfully
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/MessageResponse'
- *       400:
- *         description: Invalid file ID
- *       401:
- *         description: Unauthorized
- *       404:
- *         description: File not found
- */
-fileRouter.delete(
-    "/:id",
-    authenticate,
-    validateParams(fileIdSchema),
-    deleteFile
-);
-
-export default fileRouter;
+export default router;

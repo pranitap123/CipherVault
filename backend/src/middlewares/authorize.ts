@@ -1,25 +1,15 @@
-import { Request, Response, NextFunction } from "express";
+import type { NextFunction, Request, Response } from "express";
 import type { Role } from "@prisma/client";
+import { ApiError } from "../errors/ApiError.js";
+import { authOf } from "./authenticate.js";
 
 /**
- * Role gate. Must run after `authenticate` (needs req.userRole).
- * Usage: router.get("/admin/x", authenticate, authorize("ADMIN"), handler)
+ * Gates a route by role. Must run after authenticate(), which proves who the
+ * caller is; this decides whether they are allowed here.
  */
 export function authorize(...allowedRoles: Role[]) {
-    return (req: Request, res: Response, next: NextFunction) => {
-        if (!req.userRole) {
-            // authenticate() didn't run, or didn't find a user — fail closed.
-            return res.status(401).json({
-                message: "Unauthorized",
-            });
-        }
-
-        if (!allowedRoles.includes(req.userRole)) {
-            return res.status(403).json({
-                message: "Forbidden: insufficient role",
-            });
-        }
-
+    return (req: Request, _res: Response, next: NextFunction) => {
+        if (!allowedRoles.includes(authOf(req).role)) throw ApiError.forbidden("Forbidden: insufficient role");
         next();
     };
 }

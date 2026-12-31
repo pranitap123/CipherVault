@@ -1,22 +1,32 @@
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      // Values live in src/index.css, once for light and once for dark.
       colors: {
-        // "Vault control room" palette — replaces the generic dark-blue/single-accent
-        // SaaS look. Warmer, metallic, tied to the product being an encrypted vault.
-        base: { 950: "#0a0a0c", 900: "#131317", 850: "#191a1f", 800: "#202127", 700: "#2b2d33", 600: "#3a3c44" },
-        ink: { DEFAULT: "#ded9cf", muted: "#a8a39a", faint: "#726d63" },
-        accent: { DEFAULT: "#c9963c", hover: "#f2c877", soft: "#2b2210" },
-        ok: "#3ecf8e", warn: "#e0a542", danger: "#d1614a",
-        line: "#2f3038",
+        page: token("page"),
+        surface: token("surface"),
+        hover: token("hover"),
+        subtle: token("subtle"),
+        line: { DEFAULT: token("line"), strong: token("line-strong") },
+        ink: { DEFAULT: token("ink"), muted: token("ink-muted"), faint: token("ink-faint") },
+        accent: { DEFAULT: token("accent"), hover: token("accent-hover"), soft: token("accent-soft"), on: token("accent-on") },
+        ok: token("ok"),
+        warn: token("warn"),
+        danger: token("danger"),
+        // The encryption panel is dark in both themes.
+        cipher: { DEFAULT: "#12291e", raised: "#1b3a2b", line: "#2f5341", ink: "#e6efe8", muted: "#a5bdae", altered: "#ff8a5c" },
+        // Flat blocks of colour, the same in both themes. Text on them is cipher or cream.
+        block: { mint: "#b5dcc4", mustard: "#f3b83a", pink: "#f3bccb", blue: "#2f49b5", orange: "#f0653a", cream: "#f5f0e1" },
       },
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
-        mono: ["'JetBrains Mono'", "ui-monospace", "monospace"],
+        display: ["'Archivo Variable'", "'IBM Plex Sans'", "sans-serif"],
+        sans: ["'IBM Plex Sans'", "system-ui", "sans-serif"],
+        mono: ["'IBM Plex Mono'", "ui-monospace", "monospace"],
       },
-      borderRadius: { xl: "0.9rem" },
     },
   },
   plugins: [],

@@ -1,4 +1,4 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { env } from "../config/env.js";
 
 const FILE_ALGORITHM = "aes-256-gcm";
@@ -9,11 +9,20 @@ const KEY_WRAP_ALGORITHM = "aes-256-gcm";
 // is what the algorithm is actually designed and analyzed for.
 const GCM_IV_LENGTH = 12;
 
-const MASTER_KEY = Buffer.from(env.masterKey, "hex");
-if (MASTER_KEY.length !== 32) {
-    throw new Error(
-        "Invalid MASTER_KEY. AES-256 requires a 32-byte (64 hex char) key."
-    );
+const MASTER_KEY = Buffer.from(env.MASTER_KEY, "hex");
+const PREVIOUS_MASTER_KEY = env.MASTER_KEY_PREVIOUS ? Buffer.from(env.MASTER_KEY_PREVIOUS, "hex") : null;
+
+/**
+ * Runs `attempt` with the current master key, then the previous one. This is
+ * what lets the API keep serving files while a key rotation is in progress.
+ */
+function withMasterKeys<T>(attempt: (key: Buffer) => T): T {
+    try {
+        return attempt(MASTER_KEY);
+    } catch (error) {
+        if (!PREVIOUS_MASTER_KEY) throw error;
+        return attempt(PREVIOUS_MASTER_KEY);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -25,8 +34,15 @@ if (MASTER_KEY.length !== 32) {
 // ---------------------------------------------------------------------------
 const LEGACY_ALGORITHM = "aes-256-cbc";
 
-export function decryptLegacyV1(encrypted: Buffer, iv: Buffer): Buffer {
-    const decipher = crypto.createDecipheriv(LEGACY_ALGORITHM, MASTER_KEY, iv);
+// Rotation upgrades every v1 file to v2, so while a rotation is in progress any
+// file still on v1 is under the previous key. CBC can't tell us which key is
+// right, so this has to be known rather than tried.
+export function decryptLegacyV1(
+    encrypted: Buffer,
+    iv: Buffer,
+    masterKey: Buffer = PREVIOUS_MASTER_KEY ?? MASTER_KEY
+): Buffer {
+    const decipher = crypto.createDecipheriv(LEGACY_ALGORITHM, masterKey, iv);
     return Buffer.concat([decipher.update(encrypted), decipher.final()]);
 }
 
@@ -76,7 +92,8 @@ export function decryptWithKey(
     iv: Buffer,
     authTag: Buffer
 ): Buffer {
-    const decipher = crypto.createDecipheriv(FILE_ALGORITHM, key, iv);
+    // Pinning the tag length stops truncated tags from being accepted.
+    const decipher = crypto.createDecipheriv(FILE_ALGORITHM, key, iv, { authTagLength: 16 });
     decipher.setAuthTag(authTag);
     return Buffer.concat([decipher.update(encrypted), decipher.final()]);
 }
@@ -103,9 +120,8 @@ export function wrapKey(dataKey: Buffer) {
 }
 
 /**
- * Unwraps (decrypts) a DEK. Defaults to the current MASTER_KEY; the rotation
- * script passes an explicit OLD key so it can unwrap files wrapped before a
- * rotation, then re-wrap them under the new one.
+ * Unwraps (decrypts) a DEK. Tries the current and then the previous master
+ * key; the rotation script passes an explicit key instead.
  */
 export function unwrapKey(
     wrappedKey: Buffer,
@@ -113,8 +129,21 @@ export function unwrapKey(
     keyAuthTag: Buffer,
     masterKeyOverride?: Buffer
 ): Buffer {
-    const key = masterKeyOverride ?? MASTER_KEY;
-    const decipher = crypto.createDecipheriv(KEY_WRAP_ALGORITHM, key, keyIv);
-    decipher.setAuthTag(keyAuthTag);
-    return Buffer.concat([decipher.update(wrappedKey), decipher.final()]);
+    const unwrap = (key: Buffer) => decryptWithKey(wrappedKey, key, keyIv, keyAuthTag);
+    return masterKeyOverride ? unwrap(masterKeyOverride) : withMasterKeys(unwrap);
+}
+
+// ---------------------------------------------------------------------------
+// Small secrets (TOTP seeds), sealed directly under the master key.
+// Layout: iv(12) || tag(16) || ciphertext.
+// ---------------------------------------------------------------------------
+export function sealSecret(secret: Buffer, masterKey: Buffer = MASTER_KEY): Buffer {
+    const { encrypted, iv, authTag } = encryptWithKey(secret, masterKey);
+    return Buffer.concat([iv, authTag, encrypted]);
+}
+
+export function openSecret(sealed: Buffer, masterKeyOverride?: Buffer): Buffer {
+    const open = (key: Buffer) =>
+        decryptWithKey(sealed.subarray(28), key, sealed.subarray(0, 12), sealed.subarray(12, 28));
+    return masterKeyOverride ? open(masterKeyOverride) : withMasterKeys(open);
 }

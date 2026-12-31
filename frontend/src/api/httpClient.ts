@@ -1,340 +1,189 @@
-import axios from "axios";
-import type { SecureVaultApi } from "./client";
-import type {
-  ApiError,
-  ApiResult,
-  Session,
-} from "../types";
+import axios, { type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
+import type { CipherVaultApi } from "./client";
+import type { ApiError, ApiResult, AuditFilter, VaultFile } from "../types";
+import {
+  API_URL,
+  authHttp,
+  getAccessToken,
+  refreshSession,
+  setAccessToken,
+  type SessionResponse,
+} from "./session";
 
-const API_URL =
-  import.meta.env.VITE_API_URL ?? "http://localhost:3000";
+const http = axios.create({ baseURL: API_URL });
 
-  const http = axios.create({
-  baseURL: API_URL,
-  headers: {
-    "Content-Type": "application/json",
-  },
-});
-
-// ✅ Request Interceptor
 http.interceptors.request.use((config) => {
-    const raw = localStorage.getItem("sv_session");
-  
-    if (raw) {
-      try {
-        const session = JSON.parse(raw) as Session;
-  
-        config.headers.Authorization = `Bearer ${session.tokens.accessToken}`;
-      } catch {
-        localStorage.removeItem("sv_session");
-      }
-    }
-  
-    return config;
-  });
-  
-  // ✅ Response Interceptor
-  http.interceptors.response.use(
-    (response) => response,
-    (error) => {
-      if (error.response?.status === 401) {
-        localStorage.removeItem("sv_session");
-      }
-  
-      return Promise.reject(error);
-    }
-  );
-
-const ok = <T>(data: T): ApiResult<T> => ({
-  ok: true,
-  data,
+  const token = getAccessToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
 });
 
-const fail = (error: unknown): ApiResult<never> => {
-  if (axios.isAxiosError(error)) {
-    return {
-      ok: false,
-      error: {
-        code: "api_error",
-        message:
-          error.response?.data?.message ??
-          "Something went wrong",
-        status: error.response?.status ?? 500,
-      } satisfies ApiError,
-    };
-  }
+// Access tokens are short-lived: on a 401, refresh once and retry.
+http.interceptors.response.use(undefined, async (error) => {
+  const config = error.config as (InternalAxiosRequestConfig & { retried?: boolean }) | undefined;
+  if (error.response?.status !== 401 || !config || config.retried || !getAccessToken()) throw error;
+  config.retried = true;
+  await refreshSession();
+  return http(config);
+});
 
+async function toApiError(error: unknown): Promise<ApiError> {
+  if (!axios.isAxiosError(error)) {
+    return { code: "unknown_error", message: "Something went wrong", status: 0 };
+  }
+  if (!error.response) {
+    return { code: "network_error", message: "Can't reach the server. Check your connection.", status: 0 };
+  }
+  let body = error.response.data;
+  // Failed downloads arrive as a blob, like the file would have.
+  if (body instanceof Blob) body = await body.text().then(JSON.parse).catch(() => null);
   return {
-    ok: false,
-    error: {
-      code: "unknown_error",
-      message: "Unexpected error",
-      status: 500,
-    },
+    code: body?.code ?? "api_error",
+    message: body?.message ?? "Something went wrong",
+    status: error.response.status,
   };
+}
+
+async function call<T, R>(
+  request: () => Promise<AxiosResponse<T>>,
+  pick: (data: T, response: AxiosResponse<T>) => R
+): Promise<ApiResult<R>> {
+  try {
+    const response = await request();
+    return { ok: true, data: pick(response.data, response) };
+  } catch (error) {
+    return { ok: false, error: await toApiError(error) };
+  }
+}
+
+const nothing = () => null;
+
+// Sizes are 64-bit on the server, so they travel as strings.
+type FileResponse = Omit<VaultFile, "sizeBytes"> & { sizeBytes: string };
+const toFile = (file: FileResponse): VaultFile => ({ ...file, sizeBytes: Number(file.sizeBytes) });
+
+/** Follows nextCursor until every page is loaded. */
+async function listAll<T>(url: string, key: string, params: object = {}): Promise<ApiResult<T[]>> {
+  const items: T[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await call(
+      () => http.get<Record<string, unknown>>(url, { params: { ...params, limit: 100, cursor } }),
+      (data) => data
+    );
+    if (!page.ok) return page;
+    items.push(...(page.data[key] as T[]));
+    cursor = (page.data.nextCursor as string | null) ?? undefined;
+  } while (cursor);
+  return { ok: true, data: items };
+}
+
+async function listFiles(url: string, params?: object): Promise<ApiResult<VaultFile[]>> {
+  const result = await listAll<FileResponse>(url, "files", params);
+  return result.ok ? { ok: true, data: result.data.map(toFile) } : result;
+}
+
+const startSession = (session: SessionResponse) => {
+  setAccessToken(session.tokens.accessToken);
+  return { user: session.user };
 };
 
-export const httpClient: SecureVaultApi = {
-  async login(email, password) {
-    try {
-      const response = await http.post("/auth/login", {
-        email,
-        password,
-      });
+const auditParams = (filter: AuditFilter) => ({ params: { ...filter, limit: 25 } });
 
-      return ok(response.data as Session);
+function filenameFrom(response: AxiosResponse): string {
+  const header = String(response.headers["content-disposition"] ?? "");
+  const encoded = header.match(/filename\*=UTF-8''([^;]+)/)?.[1];
+  return encoded ? decodeURIComponent(encoded) : (header.match(/filename="?([^";]+)/)?.[1] ?? "download");
+}
+
+export const httpClient: CipherVaultApi = {
+  // --- auth ---
+  login: (email, password) =>
+    call(
+      () => authHttp.post<SessionResponse | { mfaToken: string }>("/login", { email, password }),
+      (data) => ("mfaToken" in data ? { mfaToken: data.mfaToken } : startSession(data))
+    ),
+  loginMfa: (mfaToken, code) =>
+    call(() => authHttp.post<SessionResponse>("/login/mfa", { mfaToken, code }), startSession),
+  register: (name, email, password) =>
+    call(() => authHttp.post<SessionResponse>("/register", { name, email, password }), startSession),
+  async restore() {
+    try {
+      return { ok: true, data: { user: (await refreshSession()).user } };
     } catch (error) {
-      return fail(error);
+      return { ok: false, error: await toApiError(error) };
     }
   },
-
-  async register(_name, email, password) {
-    try {
-      const response = await http.post("/auth/register", {
-        email,
-        password,
-      });
-
-      return ok(response.data as Session);
-    } catch (error) {
-      return fail(error);
-    }
-  },
-
   async logout() {
-    return ok(null);
+    const result = await call(() => authHttp.post("/logout"), nothing);
+    if (result.ok) setAccessToken(null);
+    return result;
   },
+  me: () => call(() => http.get("/auth/me"), (data) => data.user),
+  requestPasswordReset: (email) => call(() => authHttp.post("/forgot-password", { email }), nothing),
+  resetPassword: (token, password) => call(() => authHttp.post("/reset-password", { token, password }), nothing),
+  verifyEmail: (token) => call(() => authHttp.post("/verify-email", { token }), nothing),
+  resendVerification: () => call(() => http.post("/auth/verify-email/resend"), nothing),
 
-  async requestPasswordReset() {
-    throw new Error("Not implemented");
+  // --- files ---
+  listFiles: (options = {}) => listFiles("/files", options),
+  uploadFile(file, folderId, onProgress) {
+    const form = new FormData();
+    // Before the file, so the server has it by the time the upload finishes.
+    if (folderId) form.append("folderId", folderId);
+    form.append("file", file);
+    return call(
+      () =>
+        http.post("/files", form, {
+          onUploadProgress: ({ loaded, total }) => total && onProgress?.(loaded / total),
+        }),
+      (data) => toFile(data.file)
+    );
   },
+  updateFile: (id, patch) => call(() => http.patch(`/files/${id}`, patch), (data) => toFile(data.file)),
+  deleteFile: (id) => call(() => http.delete(`/files/${id}`), nothing),
+  restoreFile: (id) => call(() => http.post(`/files/${id}/restore`), nothing),
+  emptyTrash: () => call(() => http.delete("/files/trash"), nothing),
+  downloadFile: (id) => call(() => http.get<Blob>(`/files/${id}`, { responseType: "blob" }), (blob) => blob),
+  storageStats: () => call(() => http.get("/files/stats"), (data) => data),
 
-  async resetPassword() {
-    throw new Error("Not implemented");
-  },
+  listFolders: () => call(() => http.get("/folders"), (data) => data.folders),
+  createFolder: (name, parentId) => call(() => http.post("/folders", { name, parentId }), (data) => data.folder),
+  renameFolder: (id, name) => call(() => http.patch(`/folders/${id}`, { name }), (data) => data.folder),
+  deleteFolder: (id) => call(() => http.delete(`/folders/${id}`), nothing),
 
-  async verifyEmail() {
-    throw new Error("Not implemented");
-  },
+  // --- sharing ---
+  createShare: (fileId, options) => call(() => http.post(`/files/${fileId}/shares`, options), (data) => data.url),
+  listShares: () => call(() => http.get("/shares"), (data) => data.shares),
+  revokeShare: (id) => call(() => http.delete(`/shares/${id}`), nothing),
+  sharedFileInfo: (token) => call(() => http.post("/public/shares/info", { token }), (data) => data),
+  downloadSharedFile: (token, password) =>
+    call(
+      () => http.post<Blob>("/public/shares/download", { token, password }, { responseType: "blob" }),
+      (blob, response) => ({ blob, filename: filenameFrom(response) })
+    ),
 
-  async refresh() {
-    throw new Error("Not implemented");
-  },
+  // --- account ---
+  updateProfile: (patch) => call(() => http.patch("/account", patch), (data) => data.user),
+  changePassword: (currentPassword, newPassword) =>
+    call(() => http.post("/account/password", { currentPassword, newPassword }), nothing),
+  listSessions: () => call(() => http.get("/account/sessions"), (data) => data.sessions),
+  revokeSession: (id) => call(() => http.delete(`/account/sessions/${id}`), nothing),
+  revokeOtherSessions: () => call(() => http.delete("/account/sessions"), nothing),
+  setupMfa: () => call(() => http.post("/account/mfa/setup"), (data) => data),
+  enableMfa: (code) => call(() => http.post("/account/mfa/enable", { code }), (data) => data.recoveryCodes),
+  disableMfa: (password, code) => call(() => http.post("/account/mfa/disable", { password, code }), nothing),
+  listTokens: () => call(() => http.get("/account/tokens"), (data) => data.tokens),
+  createToken: (name, scopes, expiresInDays) =>
+    call(() => http.post("/account/tokens", { name, scopes, expiresInDays }), (data) => data.value),
+  revokeToken: (id) => call(() => http.delete(`/account/tokens/${id}`), nothing),
+  myActivity: (filter) => call(() => http.get("/account/activity", auditParams(filter)), (data) => data),
 
-  async me() {
-    throw new Error("Not implemented");
-  },
-
-  async listFiles() {
-    try {
-      const response = await http.get("/files");
-  
-      const files = response.data.files.map(
-        (file: {
-          id: string;
-          filename: string;
-          originalFilename: string;
-          mimeType: string;
-          sizeBytes: string;
-          createdAt: string;
-          updatedAt?: string;
-        }) => ({
-          id: file.id,
-          ownerId: "",
-          name: file.filename,
-          originalFilename: file.originalFilename,
-          mimeType: file.mimeType,
-          sizeBytes: Number(file.sizeBytes),
-          status: "ready" as const,
-          encrypted: true,
-          favorite: false,
-          createdAt: file.createdAt,
-          updatedAt: file.updatedAt ?? file.createdAt,
-        })
-      );
-  
-      return ok(files);
-    } catch (error) {
-      return fail(error);
-    }
-  },
-
-  async getFile(id) {
-    try {
-      const response = await http.get(`/files/${id}`);
-  
-      const file = response.data.file;
-  
-      return ok({
-        id: file.id,
-        ownerId: "",
-        name: file.filename,
-        originalFilename: file.originalFilename,
-        mimeType: file.mimeType,
-        sizeBytes: Number(file.sizeBytes),
-        status: "ready" as const,
-        encrypted: true,
-        favorite: false,
-        createdAt: file.createdAt,
-        updatedAt: file.updatedAt ?? file.createdAt,
-      });
-    } catch (error) {
-      return fail(error);
-    }
-  },
-
-
-  async uploadFile(file, onProgress) {
-    try {
-        const formData = new FormData();
-
-        formData.append("file", file);
-
-        const response = await http.post(
-            "/files",
-            formData,
-            {
-                headers: {
-                    "Content-Type": "multipart/form-data",
-                },
-
-                onUploadProgress(progressEvent) {
-                    if (
-                        progressEvent.total &&
-                        onProgress
-                    ) {
-                        onProgress(
-                            progressEvent.loaded /
-                                progressEvent.total
-                        );
-                    }
-                },
-            }
-        );
-
-        const uploaded = response.data.file;
-
-        return ok({
-            id: uploaded.id,
-            ownerId: "",
-            name: uploaded.filename,
-             originalFilename: uploaded.originalFilename,
-            mimeType: uploaded.mimeType,
-            sizeBytes: Number(uploaded.sizeBytes),
-            status: "ready",
-            encrypted: true,
-            favorite: false,
-            createdAt: uploaded.createdAt,
-            updatedAt: uploaded.updatedAt,
-        });
-
-    } catch (error) {
-        return fail(error);
-    }
-},
-
-async deleteFile(id) {
-  try {
-    await http.delete(`/files/${id}`);
-
-    return ok(null);
-  } catch (error) {
-    return fail(error);
-  }
-},
-
-  async toggleFavorite() {
-    throw new Error("Not implemented");
-  },
-
-  async getDownloadUrl(id) {
-    try {
-      const response = await http.get(`/files/${id}`, {
-        responseType: "blob",
-      });
-  
-      const blob = response.data;
-  
-      const url = window.URL.createObjectURL(blob);
-  
-      return ok(url);
-    } catch (error) {
-      return fail(error);
-    }
-  },
-
-  async storageStats() {
-    try {
-      const response = await http.get("/files/stats");
-  
-      return ok({
-        usedBytes: response.data.usedBytes,
-        quotaBytes: response.data.quotaBytes,
-        fileCount: response.data.fileCount,
-      });
-  
-    } catch (error) {
-      return fail(error);
-    }
-  },
-
-  async updateProfile() {
-    throw new Error("Not implemented");
-  },
-
-  async changePassword() {
-    throw new Error("Not implemented");
-  },
-
-  async listAllUsers() {
-    try {
-      const response = await http.get("/admin/users");
-      return ok(response.data.users);
-    } catch (error) {
-      return fail(error);
-    }
-  },
-
-  async listAllFiles() {
-    try {
-      const response = await http.get("/admin/files");
-      const files = response.data.files.map(
-        (file: {
-          id: string;
-          ownerId: string;
-          originalFilename: string;
-          mimeType: string;
-          sizeBytes: string;
-          createdAt: string;
-          updatedAt: string;
-        }) => ({
-          ...file,
-          sizeBytes: Number(file.sizeBytes),
-        })
-      );
-      return ok(files);
-    } catch (error) {
-      return fail(error);
-    }
-  },
-
-  async updateUserRole(userId, role) {
-    try {
-      const response = await http.patch(`/admin/users/${userId}/role`, {
-        role,
-      });
-      return ok(response.data.user);
-    } catch (error) {
-      return fail(error);
-    }
-  },
-
-  async deleteAnyFile(fileId) {
-    try {
-      await http.delete(`/admin/files/${fileId}`);
-      return ok(null);
-    } catch (error) {
-      return fail(error);
-    }
-  },
+  // --- admin ---
+  listAllUsers: () => listAll("/admin/users", "users"),
+  listAllFiles: () => listFiles("/admin/files"),
+  updateUserRole: (userId, role) =>
+    call(() => http.patch(`/admin/users/${userId}/role`, { role }), (data) => data.user),
+  deleteAnyFile: (fileId) => call(() => http.delete(`/admin/files/${fileId}`), nothing),
+  auditLogs: (filter) => call(() => http.get("/admin/audit-logs", auditParams(filter)), (data) => data),
 };

@@ -1,53 +1,44 @@
 # 🔐 CipherVault
 
-CipherVault is a production-grade encrypted file storage platform with role-based access control, envelope encryption, and a modern 3D-animated UI. Built with TypeScript, Node.js, PostgreSQL, React, and Docker.
+[![CI](https://github.com/pranitap123/CipherVault/actions/workflows/ci.yml/badge.svg)](https://github.com/pranitap123/CipherVault/actions/workflows/ci.yml)
 
-**Live Demo:** https://cipher-vault-ipz3224bk-pranita-panchal.vercel.app
+CipherVault is an encrypted file storage platform with role-based access control, two-factor authentication, expiring share links and a searchable audit trail. It is built with TypeScript, Node.js, PostgreSQL, Redis and React.
+
+**Live Demo:** https://cipher-vault-smoky.vercel.app/
 
 ---
 
 ## ✨ Features
 
 ### Security & Encryption
-- **Envelope Encryption (AES-256-GCM):** Every file gets its own random Data Encryption Key (DEK). The file is encrypted with the DEK using AES-256-GCM with authentication tags (tamper detection). The DEK is wrapped under a master key and stored on the file row, enabling zero-downtime key rotation.
-- **Tamper Detection:** Corrupted or modified files throw on decrypt instead of silently returning garbage (GCM's authenticated encryption).
-- **Master Key Rotation:** `npm run rotate-key` script rotates the master key without re-encrypting any file content (O(files), not O(bytes)).
-- **Password Hashing:** bcrypt with 10 rounds
+- **Envelope encryption (AES-256-GCM):** every file has its own random key, which is itself encrypted under a master key
+- **Tamper detection:** an altered file fails to decrypt instead of returning garbage
+- **Master key rotation without downtime:** re-wraps the file keys, not the files
+- **Rate limiting** per IP and per account
 
-### Access Control (RBAC)
-- **Role-Based Access Control:** USER and ADMIN roles, enforced server-side on every `/admin` route
-- **Admin Routes:** 
-  - `GET /admin/files` — list all files across all users
-  - `DELETE /admin/files/:id` — delete any user's file
-  - `GET /admin/users` — list all users with roles
-  - `PATCH /admin/users/:id/role` — change user roles (blocks self-demotion)
-- **Audit Logging:** Every upload, download, delete, and admin action logged with user attribution
+### Accounts
+- Short-lived access tokens, with refresh tokens that rotate and detect reuse
+- Two-factor authentication (TOTP) with recovery codes
+- Email verification and password reset, with a fallback email provider
+- See your signed-in devices and sign them out
+- Scoped, expiring access tokens for scripts
 
-### Frontend
-- **Landing Page:** Public homepage with 3D vault hero (orbiting file chips), feature grid, and one-click RBAC demo section
-- **3D UI:** Mouse-tracked 3D components (VaultCore on dashboard, VaultDoor on auth, Tilt on cards)
-- **Admin Console:** 3D admin panel with user/file management and role toggles
-- **Design System:** Vault theme palette (obsidian/brass/copper), smooth animations, responsive layout
+### Files
+- A seal for every file: its 16-byte authentication tag, drawn as 16 tiles
+- Folders, favorites, search, previews, renaming, and a trash that empties itself after 30 days
+- Share links with an expiry, an optional password and a download limit
+- Storage on local disk or any S3-compatible service
 
-### Authentication
-- JWT tokens (32+ char secret)
-- Secure session cookies
-- Protected routes
-- Register / Login / Forgot Password
+### Administration
+- USER and ADMIN roles, enforced on the server
+- Audit log of sign-ins, file access, sharing and admin actions, with filters by date, action and user
+- Demo accounts are confined to demo data
 
-### Backend
-- Express.js with TypeScript
-- Prisma ORM with PostgreSQL
-- Global error handling
-- Request logging
-- Swagger/OpenAPI docs
-- Rate limiting (global + auth-specific)
-- Health checks for Docker
-
-### DevOps
-- **Docker:** Multi-stage production builds, non-root user, health checks
-- **Docker Compose:** Postgres (health-gated) → Migrate (one-shot) → Backend → Frontend orchestration
-- **CI/CD Ready:** Render + Vercel auto-deployment
+### Operations
+- Background jobs on BullMQ with retries, in a separate worker
+- OpenTelemetry traces that follow a request through the queue to the worker
+- Prometheus metrics and alert rules, structured logs, health and readiness checks
+- Graceful shutdown, non-root containers, settings validated at startup
 
 ---
 
@@ -55,12 +46,101 @@ CipherVault is a production-grade encrypted file storage platform with role-base
 
 | Layer | Technology |
 |-------|-----------|
-| **Frontend** | React 19, TypeScript, Vite, Tailwind v4, Recharts |
-| **Backend** | Node.js, Express, TypeScript, Prisma, PostgreSQL |
-| **Encryption** | AES-256-GCM (per-file DEKs + master key wrapping) |
-| **Authentication** | JWT, bcrypt |
-| **Infrastructure** | Docker, Docker Compose, Render, Vercel |
-| **Monitoring** | Health checks, Audit logs, Swagger |
+| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS |
+| **Backend** | Node.js 22, Express 5, TypeScript, Prisma, Zod |
+| **Data** | PostgreSQL 16, Redis, BullMQ, local disk or S3 |
+| **Observability** | OpenTelemetry, Jaeger, Prometheus, Pino |
+| **Testing** | Vitest, Supertest, Playwright |
+| **Infrastructure** | Docker Compose, GitHub Actions, GitLab CI, Render, Vercel |
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts fit together and why.
+
+---
+
+## 🚀 Getting Started
+
+### Docker Compose (recommended)
+
+```bash
+git clone https://github.com/pranitap123/CipherVault.git
+cd CipherVault
+cp .env.example .env    # then fill in JWT_SECRET and MASTER_KEY
+docker compose up --build
+```
+
+In another terminal, create the demo accounts:
+
+```bash
+docker compose exec backend node dist/scripts/seed.js
+```
+
+| URL | What it is |
+|---|---|
+| http://localhost:5173 | Web app |
+| http://localhost:3000/api-docs | API documentation |
+| http://localhost:8025 | Outgoing email, caught by Mailpit |
+
+For Jaeger (http://localhost:16686) and Prometheus (http://localhost:9090), uncomment the last two settings in `.env` and run `docker compose --profile observability up --build`.
+
+### Without Docker
+
+You need Node.js 22+ and PostgreSQL. Redis is optional.
+
+```bash
+cd backend
+cp .env.example .env    # then fill in the required settings
+npm ci
+npx prisma migrate deploy
+npm run prisma:seed
+npm run dev
+```
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Without `SMTP_URL`, the API prints emails to its log. If you set `REDIS_URL`, also run `npm run dev:worker`.
+
+### Demo Accounts
+
+- **Admin:** `admin@ciphervault.dev` / `ChangeMe123!`
+- **Member:** `demo@ciphervault.dev` / `DemoPass123!`
+
+The seed script also gives them sample documents. These passwords are public, so both accounts see only demo data. To create a real admin, set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` when running the seed script.
+
+---
+
+## 🧪 Testing
+
+```bash
+cd backend
+npm run test:coverage
+```
+
+110 unit and integration tests run against real PostgreSQL and Redis and cover 95% of lines. They need PostgreSQL with a `ciphervault_test` database and Redis; override the addresses with `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
+
+11 browser tests run against the production images. Start the stack with `RATE_LIMIT_AUTH_MAX=100` in `.env`, seed it, then:
+
+```bash
+cd e2e
+npm ci
+npx playwright install chromium
+npm test
+```
+
+---
+
+## 📖 API
+
+The OpenAPI document is generated from the schemas that validate requests. Browse it at `/api-docs` or download `/openapi.json`.
+
+```bash
+# With an access token from Settings → Access tokens
+curl http://localhost:3000/files -H "Authorization: Bearer $TOKEN"
+curl http://localhost:3000/files -H "Authorization: Bearer $TOKEN" -F file=@report.pdf
+```
 
 ---
 
@@ -69,240 +149,77 @@ CipherVault is a production-grade encrypted file storage platform with role-base
 ```text
 CipherVault/
 ├── backend/
-│   ├── prisma/
-│   │   ├── migrations/
-│   │   ├── schema.prisma
-│   │   └── seed.ts
-│   ├── scripts/
-│   │   └── rotateMasterKey.ts
+│   ├── prisma/           Schema and migrations
 │   ├── src/
-│   │   ├── admin/
-│   │   ├── audit/
-│   │   ├── auth/
-│   │   ├── config/
-│   │   ├── files/
+│   │   ├── account/      Profile, devices, two-factor, access tokens
+│   │   ├── admin/        Admin routes
+│   │   ├── audit/        Audit log
+│   │   ├── auth/         Sign-in, sessions, password reset
+│   │   ├── config/       Settings, logging, metrics, API docs
+│   │   ├── files/        Upload, download, trash
+│   │   ├── folders/
+│   │   ├── mail/         Email with provider fallback
 │   │   ├── middlewares/
-│   │   ├── services/
-│   │   ├── types/
-│   │   ├── app.ts
-│   │   └── server.ts
-│   ├── tests/
-│   ├── Dockerfile
-│   └── package.json
-│
-├── frontend/
-│   ├── src/
-│   │   ├── api/
-│   │   ├── components/
-│   │   ├── context/
-│   │   ├── features/
-│   │   ├── pages/
-│   │   └── types/
-│   ├── App.tsx
-│   ├── Dockerfile
-│   ├── index.css
-│   ├── tailwind.config.js
-│   └── nginx.conf
-│
-├── docker-compose.yml
-├── .env.example
-└── README.md
+│   │   ├── queue/        Background jobs
+│   │   ├── scripts/      Seeding and key rotation
+│   │   ├── services/     Encryption
+│   │   ├── shares/       Share links
+│   │   ├── storage/      Local disk and S3
+│   │   ├── server.ts     API entry point
+│   │   └── worker.ts     Worker entry point
+│   └── tests/
+├── frontend/             React app
+├── e2e/                  Browser tests
+├── ops/prometheus/       Scrape config and alerts
+├── docs/                 Architecture and runbook
+└── docker-compose.yml
 ```
-
----
-
-## 🚀 Getting Started
-
-### Local Development
-
-**Prerequisites:** Node.js 18+, Docker Desktop, PostgreSQL (or use Docker Compose)
-
-```bash
-git clone https://github.com/pranitap123/CipherVault.git
-cd CipherVault
-
-# Copy and fill environment variables
-cp .env.example .env
-# Fill JWT_SECRET (32+ chars) and MASTER_KEY (64 hex chars)
-```
-
-**Option A: Docker Compose (recommended)**
-```bash
-docker compose up --build
-# Postgres → Migrate → Backend (http://localhost:3000) → Frontend (http://localhost:5173)
-docker compose exec backend npm run prisma:seed
-```
-
-**Option B: Local Development**
-```bash
-# Backend
-cd backend
-npm install
-npx prisma migrate dev
-npm run dev
-
-# Frontend (new terminal)
-cd frontend
-npm install
-npm run dev
-```
-
----
-
-## 🔐 Security Details
-
-### Envelope Encryption
-1. On upload: Generate random 32-byte DEK → Encrypt file with DEK using AES-256-GCM → Wrap DEK under master key
-2. On download: Unwrap DEK under master key → Decrypt file with DEK → GCM verifies authentication tag (throws if tampered)
-3. Master key rotation: Unwrap DEK under old key → Re-wrap under new key (files untouched)
-
-### RBAC Enforcement
-- Middleware `authenticate()` loads user role from DB on every request (fresh state)
-- Middleware `authorize("ADMIN")` gates `/admin/*` routes — returns 403 if role doesn't match
-- A regular user can't reach `/app/admin` even with a forged link; the API itself rejects them
-
-### Audit Trail
-Every action logged to `AuditLog` table with user ID, action type, resource, and timestamp:
-- `FILE_UPLOAD`, `FILE_DOWNLOAD`, `FILE_DELETE`
-- `ADMIN_VIEW_ALL_FILES`, `ADMIN_FILE_DELETE`, `ADMIN_VIEW_ALL_USERS`, `ADMIN_ROLE_UPDATE`
-
----
-
-## 📊 Testing
-
-17 unit + integration tests with Vitest:
-
-```bash
-cd backend
-npm run test:run
-```
-
-Tests cover:
-- Envelope encryption round-trip
-- Tamper detection (GCM auth tag)
-- Master key rotation
-- RBAC authorization (correct role passes, wrong role 403s)
-- Admin actions (cross-user file delete, role changes)
-- Legacy CBC decrypt path (backward compatibility)
-
----
-
-## 🎨 UI/UX
-
-- **Landing Page:** Public homepage with 3D vault hero and one-click RBAC demo (prefilled login links)
-- **Dashboard:** VaultCore hero showing live storage % as a 3D ring fill
-- **File Grid:** Tilted file cards with mouse-tracked depth
-- **Auth Pages:** VaultDoor 3D hero with rotating bolts and animated keyhole
-- **Admin Console:** 3D AccessCore with user/file management and role flip-switches
-- **Color Palette:** Obsidian (dark) / Brass (gold accent) / Copper (warm) — consistent app-wide
 
 ---
 
 ## 🚀 Deployment
 
 ### Backend (Render)
-```bash
-# Connect GitHub repo → Render
-# Settings: Dockerfile, Root Directory: backend
-# Environment Variables:
-DATABASE_URL=postgresql://...
-JWT_SECRET=your_32_char_secret
-MASTER_KEY=your_64_hex_key
-NODE_ENV=production
-```
 
-Run migrations after first deploy:
-```bash
-# Locally (migrations can't run inside Render free tier)
-DATABASE_URL="postgres://..." npx prisma migrate deploy
-DATABASE_URL="postgres://..." npm run prisma:seed
-```
+Create a web service from the `backend` directory's Dockerfile, with a Render PostgreSQL database.
 
-### Frontend (Vercel)
-```bash
-# Connect GitHub repo → Vercel auto-deploys
-# Environment Variable:
-VITE_API_URL=https://your-render-backend-url
-```
+| Setting | Value |
+|---|---|
+| `DATABASE_URL`, `JWT_SECRET`, `MASTER_KEY` | Required |
+| `FRONTEND_URL` | The web app's origin, such as `https://your-app.vercel.app`. The API won't start without it. |
+| `TRUST_PROXY` | `1` |
+| `STORAGE_DRIVER` and `S3_*` | Use S3 or Cloudflare R2. Render's default disk is erased on every deploy. |
+| `SMTP_URL`, `MAIL_FROM` | Needed for verification and password reset emails |
+| `REDIS_URL` | Optional. Add `WORKER_INLINE=true` to run the worker in the same service. |
 
-**Live URLs:**
-- Frontend: https://cipher-vault-ipz3224bk-pranita-panchal.vercel.app
-- Backend: https://ciphervault-1.onrender.com
-- API Docs: https://ciphervault-1.onrender.com/api-docs
+To create the demo accounts, run `node dist/scripts/seed.js` in the service itself, or anywhere with the same settings. It encrypts the sample documents, so `MASTER_KEY` and the storage settings must match.
 
----
-
-## 🔧 Demo Accounts
-
-After seeding:
-- **Admin:** `admin@ciphervault.dev` / `ChangeMe123!` (can see all files, manage users, delete any file)
-- **Member:** `demo@ciphervault.dev` / `DemoPass123!` (can only manage their own files)
-
-Both accessible via one-click buttons on the landing page's RBAC demo section.
-
----
-
-## 📖 API Documentation
-
-Swagger/OpenAPI:
-https://ciphervault-1.onrender.com/api-docs
-
-
-Key endpoints:
-- `POST /auth/register` — Create account
-- `POST /auth/login` — Sign in
-- `POST /files` — Upload encrypted file
-- `GET /files` — List user's files
-- `GET /files/:id` — Download file
-- `DELETE /files/:id` — Delete file
-- `GET /admin/files` — (ADMIN) List all files
-- `DELETE /admin/files/:id` — (ADMIN) Delete any file
-- `GET /admin/users` — (ADMIN) List all users
-- `PATCH /admin/users/:id/role` — (ADMIN) Change user role
-
----
-
-## 🛣 Roadmap
-
-### ✅ Completed
-- Envelope encryption (AES-256-GCM, per-file DEKs, master-key wrapping)
-- Tamper detection (GCM authentication tags)
-- Master key rotation script
-- Role-based access control (USER/ADMIN, server-enforced)
-- Audit logging (all actions tracked)
-- Rate limiting (global + auth-specific)
-- 3D animated UI (VaultCore, VaultDoor, Tilt, AccessCore)
-- Landing page with RBAC demo
-- Admin console (user/file management)
-- Docker & Docker Compose
-- Vitest suite (17 tests, all passing)
-- Render + Vercel deployment
-- Swagger/OpenAPI documentation
-
-### 🔄 Next Steps (V2)
-- OpenTelemetry observability (traces, metrics, logs)
-- BullMQ for background jobs (async processing)
-- Provider failover (multiple LLM providers if scaling to gateway)
-- Agent tracing (request flow visualization)
-- Refresh token rotation
-- Email verification
-- Advanced audit queries (filter by date, action, user)
-
----
-
-## 🧪 Running Tests Locally
+[backend/.env.example](backend/.env.example) lists every setting. Apply migrations before each deploy:
 
 ```bash
 cd backend
-npm run test:run          # Run all tests
-npm run test:coverage     # Coverage report
+DATABASE_URL="postgres://..." npx prisma migrate deploy
 ```
+
+### Frontend (Vercel)
+
+Import the repository with `frontend` as the root directory and set `VITE_API_URL` to the backend's URL.
+
+Some browsers block cookies between unrelated sites, which signs users out on reload. To avoid that, serve both under one domain, such as `app.example.com` and `api.example.com`, and set `COOKIE_SAMESITE=lax`.
+
+[docs/RUNBOOK.md](docs/RUNBOOK.md) covers backups, key rotation and alerts. [CHANGELOG.md](CHANGELOG.md) has the steps for upgrading from 1.x.
+
+---
+
+## 🔒 Security
+
+[SECURITY.md](SECURITY.md) explains how to report a vulnerability, what CipherVault protects against, and what it doesn't. In short, files are encrypted at rest, not end to end: the server can decrypt them.
 
 ---
 
 ## 📄 License
 
-MIT License — See LICENSE file
+MIT. See [LICENSE](LICENSE).
 
 ---
 
@@ -311,5 +228,3 @@ MIT License — See LICENSE file
 **Pranita Panchal**
 - GitHub: https://github.com/pranitap123
 - Portfolio: https://portfolio-site-chi-plum.vercel.app/
-
----

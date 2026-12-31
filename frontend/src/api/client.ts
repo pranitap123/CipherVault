@@ -1,64 +1,85 @@
 import type {
+  AccessToken,
   AdminFile,
   AdminUser,
   ApiResult,
-  AuthTokens,
-  Session,
+  AuditFilter,
+  AuditPage,
+  DeviceSession,
+  Folder,
+  LoginResult,
+  Role,
+  SharedFileInfo,
+  ShareLink,
+  ShareOptions,
   StorageStats,
+  TokenScope,
   User,
   VaultFile,
 } from "../types";
 
-// This interface is the contract between the frontend and your backend.
-// The mock implementation (mockClient.ts) satisfies it today. Tomorrow you write
-// httpClient.ts that satisfies the SAME interface by calling your Express API.
-// The UI depends only on this interface, so swapping is a one-line change in index.ts.
-export interface SecureVaultApi {
+type Result<T> = Promise<ApiResult<T>>;
+
+/** Everything the UI needs from the backend. Components depend only on this. */
+export interface CipherVaultApi {
   // --- auth ---
-  login(email: string, password: string): Promise<ApiResult<Session>>;
-  register(
-    name: string,
-    email: string,
-    password: string
-  ): Promise<ApiResult<Session>>;
-  requestPasswordReset(email: string): Promise<ApiResult<null>>;
-  resetPassword(token: string, newPassword: string): Promise<ApiResult<null>>;
-  verifyEmail(token: string): Promise<ApiResult<null>>;
-  refresh(): Promise<ApiResult<AuthTokens>>;
-  logout(): Promise<ApiResult<null>>;
-  me(): Promise<ApiResult<User>>;
+  login(email: string, password: string): Result<LoginResult>;
+  loginMfa(mfaToken: string, code: string): Result<{ user: User }>;
+  register(name: string, email: string, password: string): Result<{ user: User }>;
+  /** Restores the session from the refresh cookie, if there is one. */
+  restore(): Result<{ user: User }>;
+  logout(): Result<null>;
+  me(): Result<User>;
+  requestPasswordReset(email: string): Result<null>;
+  resetPassword(token: string, password: string): Result<null>;
+  verifyEmail(token: string): Result<null>;
+  resendVerification(): Result<null>;
 
   // --- files ---
-  listFiles(query?: {
-    search?: string;
-    favoritesOnly?: boolean;
-  }): Promise<ApiResult<VaultFile[]>>;
-  getFile(id: string): Promise<ApiResult<VaultFile>>;
-  uploadFile(
-    file: File,
-    onProgress?: (fraction: number) => void
-  ): Promise<ApiResult<VaultFile>>;
-  deleteFile(id: string): Promise<ApiResult<null>>;
-  toggleFavorite(id: string): Promise<ApiResult<VaultFile>>;
-  getDownloadUrl(id: string): Promise<ApiResult<string>>;
+  listFiles(options?: { trashed?: boolean }): Result<VaultFile[]>;
+  uploadFile(file: File, folderId: string | null, onProgress?: (fraction: number) => void): Result<VaultFile>;
+  updateFile(
+    id: string,
+    patch: Partial<Pick<VaultFile, "favorite" | "folderId" | "originalFilename">>
+  ): Result<VaultFile>;
+  /** Moves a file to the trash, or removes it for good if it's already there. */
+  deleteFile(id: string): Result<null>;
+  restoreFile(id: string): Result<null>;
+  emptyTrash(): Result<null>;
+  downloadFile(id: string): Result<Blob>;
+  storageStats(): Result<StorageStats>;
+
+  listFolders(): Result<Folder[]>;
+  createFolder(name: string, parentId: string | null): Result<Folder>;
+  renameFolder(id: string, name: string): Result<Folder>;
+  deleteFolder(id: string): Result<null>;
+
+  // --- sharing ---
+  createShare(fileId: string, options: ShareOptions): Result<string>;
+  listShares(): Result<ShareLink[]>;
+  revokeShare(id: string): Result<null>;
+  sharedFileInfo(token: string): Result<SharedFileInfo>;
+  downloadSharedFile(token: string, password?: string): Result<{ blob: Blob; filename: string }>;
 
   // --- account ---
-  storageStats(): Promise<ApiResult<StorageStats>>;
-  updateProfile(patch: {
-    name?: string;
-  }): Promise<ApiResult<User>>;
-  changePassword(
-    current: string,
-    next: string
-  ): Promise<ApiResult<null>>;
+  updateProfile(patch: { name: string }): Result<User>;
+  changePassword(currentPassword: string, newPassword: string): Result<null>;
+  listSessions(): Result<DeviceSession[]>;
+  revokeSession(id: string): Result<null>;
+  revokeOtherSessions(): Result<null>;
+  setupMfa(): Result<{ secret: string; otpauthUri: string }>;
+  enableMfa(code: string): Result<string[]>;
+  disableMfa(password: string, code: string): Result<null>;
+  listTokens(): Result<AccessToken[]>;
+  createToken(name: string, scopes: TokenScope[], expiresInDays: number): Result<string>;
+  revokeToken(id: string): Result<null>;
+  myActivity(filter: AuditFilter): Result<AuditPage>;
 
-  // --- admin (server enforces this — these calls 403 for a non-admin caller
-  // regardless of what the UI shows) ---
-  listAllUsers(): Promise<ApiResult<AdminUser[]>>;
-  listAllFiles(): Promise<ApiResult<AdminFile[]>>;
-  updateUserRole(
-    userId: string,
-    role: "USER" | "ADMIN"
-  ): Promise<ApiResult<AdminUser>>;
-  deleteAnyFile(fileId: string): Promise<ApiResult<null>>;
+  // --- admin (enforced by the server: these fail with 403 for anyone else,
+  // whatever the UI shows) ---
+  listAllUsers(): Result<AdminUser[]>;
+  listAllFiles(): Result<AdminFile[]>;
+  updateUserRole(userId: string, role: Role): Result<AdminUser>;
+  deleteAnyFile(fileId: string): Result<null>;
+  auditLogs(filter: AuditFilter): Result<AuditPage>;
 }

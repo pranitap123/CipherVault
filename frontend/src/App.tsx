@@ -4,12 +4,13 @@ import { ToastProvider, Spinner } from "./components/ui";
 import { AppShell } from "./components/layout/AppShell";
 import {
   LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage,
-  VerifyEmailPage, SessionExpiredPage,
+  VerifyEmailPage,
 } from "./pages/AuthPages";
 import { DashboardPage } from "./pages/DashboardPage";
 import { FilesPage } from "./pages/FilesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { AdminPage } from "./pages/AdminPage";
+import { SharedFilePage } from "./pages/SharedFilePage";
 import { LandingPage } from "./pages/LandingPage";
 import type { ReactNode } from "react";
 
@@ -29,8 +30,8 @@ function AdminOnly({ children }: { children: ReactNode }) {
 }
 
 function PublicOnly({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
-  if (loading) return <div className="grid min-h-screen place-items-center text-ink-muted"><Spinner /></div>;
+  const { user } = useAuth();
+  // Doesn't wait for the session check: the form should appear at once.
   if (user) return <Navigate to="/app" replace />;
   return <>{children}</>;
 }
@@ -47,7 +48,7 @@ export default function App() {
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
-            <Route path="/session-expired" element={<SessionExpiredPage />} />
+            <Route path="/s" element={<SharedFilePage />} />
             <Route path="/app" element={<Protected><DashboardPage /></Protected>} />
             <Route path="/app/files" element={<Protected><FilesPage /></Protected>} />
             <Route path="/app/settings" element={<Protected><SettingsPage /></Protected>} />
