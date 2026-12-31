@@ -74,7 +74,7 @@ export function MfaCard() {
 
   return (
     <div className="card max-w-lg p-6">
-      <h2 className="text-sm font-semibold text-ink">Two-factor authentication</h2>
+      <h2 className="text-lg font-semibold">Two-factor authentication</h2>
 
       {step.name === "idle" && (
         <>
@@ -95,7 +95,7 @@ export function MfaCard() {
       {step.name === "scan" && (
         <form className="mt-4 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void enable(); }}>
           <p className="text-sm text-ink-muted">Scan this with your authenticator app, then enter the code it shows.</p>
-          <img src={step.qr} width={192} height={192} alt="QR code for your authenticator app" className="rounded-lg" />
+          <img src={step.qr} width={192} height={192} alt="QR code for your authenticator app" className="rounded" />
           <CopyField label="Or enter this key by hand" value={step.secret} />
           {codeField}
           <div className="flex gap-2">
@@ -111,7 +111,7 @@ export function MfaCard() {
             Two-factor authentication is on. Save these recovery codes somewhere safe: each one signs you in once if you
             lose your phone, and they won't be shown again.
           </p>
-          <pre className="rounded-lg bg-base-850 p-4 font-mono text-xs leading-6">{step.codes.join("\n")}</pre>
+          <pre className="rounded bg-hover p-4 font-mono text-xs leading-6">{step.codes.join("\n")}</pre>
           <CopyField label="All codes" value={step.codes.join(" ")} />
           <Button onClick={() => go({ name: "idle" })}>I've saved them</Button>
         </div>

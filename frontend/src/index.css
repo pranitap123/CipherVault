@@ -1,70 +1,64 @@
-@import '@fontsource/inter/latin-400.css';
-@import '@fontsource/inter/latin-500.css';
-@import '@fontsource/inter/latin-600.css';
-@import '@fontsource/inter/latin-700.css';
-@import '@fontsource/jetbrains-mono/latin-400.css';
-@import '@fontsource/jetbrains-mono/latin-500.css';
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-500.css';
+@import '@fontsource/ibm-plex-sans/latin-600.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+@import '@fontsource/ibm-plex-mono/latin-500.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
-  /* Same palette as tailwind.config.js, exposed as CSS vars for the
-     hand-built 3D components (AccessCore, VaultSwitch, VaultDrawer, VaultCore)
-     that need raw values for gradients/shadows Tailwind classes can't express. */
-  --obsidian: #0a0a0c;
-  --graphite: #16171c;
-  --steel: #2b2d33;
-  --steel-line: #38383f;
-  --brass: #c9963c;
-  --brass-glow: #f2c877;
-  --copper: #d1614a;
-  --mist: #ded9cf;
-  --mist-faint: #8b877e;
+  color-scheme: light dark;
+  --page: 247 248 246;
+  --surface: 255 255 255;
+  --hover: 240 242 238;
+  --subtle: 231 235 229;
+  --line: 220 225 217;
+  --line-strong: 176 185 174;
+  --ink: 23 33 27;
+  --ink-muted: 72 86 77;
+  --ink-faint: 97 109 101;
+  --accent: 21 94 67;
+  --accent-hover: 14 69 49;
+  --accent-soft: 225 239 231;
+  --accent-on: 255 255 255;
+  --ok: 24 110 68;
+  --warn: 133 87 0;
+  --danger: 176 36 24;
 }
-/* Kept as a no-op alias so earlier admin-only components that scoped to
-   `.admin-zone` keep working unchanged — the vars are global now. */
-.admin-zone { color: inherit; }
 
-* { -webkit-font-smoothing: antialiased; }
-body { @apply bg-base-950 text-ink font-sans; margin: 0; }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: 15 20 17;
+    --surface: 21 28 24;
+    --hover: 28 36 32;
+    --subtle: 37 46 41;
+    --line: 42 52 46;
+    --line-strong: 82 96 88;
+    --ink: 230 235 230;
+    --ink-muted: 172 183 175;
+    --ink-faint: 142 154 146;
+    --accent: 124 207 164;
+    --accent-hover: 152 220 184;
+    --accent-soft: 29 58 44;
+    --accent-on: 13 26 19;
+    --ok: 124 207 164;
+    --warn: 224 178 90;
+    --danger: 244 146 131;
+  }
+}
 
+body { @apply bg-page font-sans text-ink; }
+h1, h2, h3 { text-wrap: balance; }
+
+@layer components {
+  .card { @apply rounded-md border border-line bg-surface; }
+  .link { @apply focusable rounded-sm text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent; }
+}
 @layer utilities {
-  .card {
-    @apply bg-base-900 border border-line rounded-xl transition-transform duration-200;
-  }
-  /* Every card in the app gets a small, real lift on hover — one consistent
-     physical response applied at the utility level, not per-card effects
-     sprinkled everywhere. */
-  .card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.45);
-  }
-  .focusable { @apply outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-base-950; }
+  .focusable { @apply outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-  .card:hover { transform: none; }
-}
-
-@keyframes core-idle-spin {
-  from { transform: translateZ(0px) rotateZ(0deg); }
-  to   { transform: translateZ(0px) rotateZ(360deg); }
-}
-
-@keyframes drawer-unfold {
-  from { transform: rotateX(-18deg); opacity: 0; }
-  to   { transform: rotateX(0deg); opacity: 1; }
-}
-
-@keyframes float-slow {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-8px); }
-}
-
-@keyframes bar-grow {
-  from { transform: scaleX(0); }
-  to   { transform: scaleX(1); }
 }

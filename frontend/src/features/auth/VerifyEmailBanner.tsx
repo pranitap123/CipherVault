@@ -17,7 +17,7 @@ export function VerifyEmailBanner() {
   };
 
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warn/40 bg-warn/5 px-4 py-3 text-sm">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded border border-warn/40 bg-warn/5 px-4 py-3 text-sm">
       <span>Verify your email address using the link sent to {user.email}.</span>
       <Button variant="subtle" onClick={resend} loading={sending}>Resend email</Button>
     </div>

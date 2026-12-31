@@ -23,11 +23,37 @@ export function fileKind(mime: string): string {
   return "File";
 }
 
-/** "FILE_UPLOAD" becomes "File upload". */
-export function formatAction(action: string): string {
-  const words = action.toLowerCase().replaceAll("_", " ").replace("mfa", "2FA");
-  return words[0].toUpperCase() + words.slice(1);
-}
+const ACTION_LABELS: Record<string, string> = {
+  USER_REGISTER: "Created account",
+  USER_LOGIN: "Signed in",
+  USER_LOGIN_FAILED: "Failed sign-in",
+  USER_LOGOUT: "Signed out",
+  SESSION_REVOKE: "Signed out a device",
+  REFRESH_TOKEN_REUSE: "Blocked a reused session",
+  EMAIL_VERIFIED: "Verified email",
+  PASSWORD_CHANGE: "Changed password",
+  PASSWORD_RESET: "Reset password",
+  MFA_ENABLE: "Turned on two-factor",
+  MFA_DISABLE: "Turned off two-factor",
+  MFA_RECOVERY_CODE_USED: "Used a recovery code",
+  ACCESS_TOKEN_CREATE: "Created access token",
+  ACCESS_TOKEN_REVOKE: "Revoked access token",
+  FILE_UPLOAD: "Uploaded",
+  FILE_DOWNLOAD: "Opened",
+  FILE_DELETE: "Moved to trash",
+  FILE_RESTORE: "Restored",
+  FILE_PURGE: "Deleted for good",
+  SHARE_CREATE: "Shared",
+  SHARE_REVOKE: "Stopped sharing",
+  SHARE_DOWNLOAD: "Downloaded through a link",
+  ADMIN_VIEW_ALL_FILES: "Viewed all files",
+  ADMIN_FILE_DELETE: "Deleted someone's file",
+  ADMIN_VIEW_ALL_USERS: "Viewed all members",
+  ADMIN_ROLE_UPDATE: "Changed a role",
+  ADMIN_VIEW_AUDIT_LOG: "Viewed the audit log",
+};
+export const AUDIT_ACTIONS = Object.keys(ACTION_LABELS);
+export const formatAction = (action: string) => ACTION_LABELS[action] ?? action;
 
 /** Turns a user agent into something a person can recognise. */
 export function describeDevice(userAgent: string | null): string {

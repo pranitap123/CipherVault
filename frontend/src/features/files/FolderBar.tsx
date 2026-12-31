@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { api } from "../../api";
 import type { ApiResult, Folder } from "../../types";
-import { Button, useToast } from "../../components/ui";
+import { Button, NameDialog, useToast } from "../../components/ui";
 
 /** Breadcrumbs for the open folder, its subfolders, and folder actions. */
 export function FolderBar({ folders, current, onOpen, onChanged }: {
@@ -10,6 +11,7 @@ export function FolderBar({ folders, current, onOpen, onChanged }: {
   onChanged: () => Promise<void>;
 }) {
   const { push } = useToast();
+  const [naming, setNaming] = useState<"new" | "rename" | null>(null);
   const byId = new Map(folders.map((f) => [f.id, f]));
   const trail: Folder[] = [];
   for (let folder = current ? byId.get(current) : undefined; folder; folder = byId.get(folder.parentId ?? "")) {
@@ -22,14 +24,6 @@ export function FolderBar({ folders, current, onOpen, onChanged }: {
     if (res.ok) await onChanged();
     else push({ kind: "error", text: res.error.message });
     return res.ok;
-  };
-  const create = () => {
-    const name = window.prompt("Folder name")?.trim();
-    if (name) void apply(api.createFolder(name, current));
-  };
-  const rename = (folder: Folder) => {
-    const name = window.prompt("New name", folder.name)?.trim();
-    if (name && name !== folder.name) void apply(api.renameFolder(folder.id, name));
   };
   const remove = async (folder: Folder) => {
     if (await apply(api.deleteFolder(folder.id))) onOpen(folder.parentId);
@@ -56,9 +50,9 @@ export function FolderBar({ folders, current, onOpen, onChanged }: {
           ))}
         </nav>
         <div className="flex gap-1">
-          {open && <Button variant="ghost" onClick={() => rename(open)}>Rename</Button>}
+          {open && <Button variant="ghost" onClick={() => setNaming("rename")}>Rename</Button>}
           {open && <Button variant="ghost" onClick={() => remove(open)}>Delete folder</Button>}
-          <Button variant="subtle" onClick={create}>New folder</Button>
+          <Button variant="subtle" onClick={() => setNaming("new")}>New folder</Button>
         </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -66,7 +60,7 @@ export function FolderBar({ folders, current, onOpen, onChanged }: {
           <button
             key={folder.id}
             onClick={() => onOpen(folder.id)}
-            className="focusable flex items-center gap-2 rounded-lg border border-line bg-base-900 px-3 py-2 text-sm hover:border-base-600"
+            className="focusable flex items-center gap-2 rounded border border-line bg-surface px-3 py-2 text-sm hover:border-line-strong"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-accent" aria-hidden>
               <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
@@ -75,6 +69,23 @@ export function FolderBar({ folders, current, onOpen, onChanged }: {
           </button>
         ))}
       </div>
+      {naming === "new" && (
+        <NameDialog
+          title="New folder"
+          submit="Create folder"
+          onSubmit={(name) => void apply(api.createFolder(name, current))}
+          onClose={() => setNaming(null)}
+        />
+      )}
+      {naming === "rename" && open && (
+        <NameDialog
+          title="Rename folder"
+          initial={open.name}
+          submit="Rename"
+          onSubmit={(name) => void apply(api.renameFolder(open.id, name))}
+          onClose={() => setNaming(null)}
+        />
+      )}
     </div>
   );
 }

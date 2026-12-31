@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { api } from "../api";
 import type { Folder, VaultFile } from "../types";
 import { formatBytes, formatDate, fileKind } from "../lib/format";
 import { saveBlob } from "../lib/saveBlob";
 import { FolderBar } from "../features/files/FolderBar";
+import { PreviewDialog } from "../features/files/PreviewDialog";
 import { ShareDialog } from "../features/files/ShareDialog";
 import { UploadZone } from "../features/upload/UploadZone";
-import { Button, EmptyState, Select, Spinner, useToast } from "../components/ui";
-import { Tilt } from "../components/ui/Tilt";
+import { Button, CloseIcon, ConfirmDialog, EmptyState, NameDialog, Select, Spinner, useToast } from "../components/ui";
 
 type View = "grid" | "list";
-type Section = "files" | "favorites" | "trash";
+const SECTIONS = { files: "All files", favorites: "Favorites", trash: "Trash" };
+type Section = keyof typeof SECTIONS;
 
 export function FilesPage() {
   const { push } = useToast();
@@ -20,17 +22,29 @@ export function FilesPage() {
   const [search, setSearch] = useState("");
   const [section, setSection] = useState<Section>("files");
   const [folderId, setFolderId] = useState<string | null>(null);
-  const [view, setView] = useState<View>("grid");
+  const [view, setView] = useState<View>("list");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [activeId, setActiveId] = useState<string | null>(null);
+  // Home links here with the file to show.
+  const linked = (useLocation().state as { fileId?: string } | null)?.fileId ?? null;
+  const [activeId, setActiveId] = useState<string | null>(linked);
+  const unopenedLink = useRef(linked);
   const [sharing, setSharing] = useState<VaultFile | null>(null);
+  const [renaming, setRenaming] = useState<VaultFile | null>(null);
+  const [previewing, setPreviewing] = useState<VaultFile | null>(null);
+  /** What a pending "delete for good" applies to. */
+  const [purging, setPurging] = useState<string[] | "all" | null>(null);
 
   const trashed = section === "trash";
 
   const load = useCallback(async () => {
     const [filesRes, foldersRes] = await Promise.all([api.listFiles({ trashed }), api.listFolders()]);
-    if (filesRes.ok) setFiles(filesRes.data);
-    else push({ kind: "error", text: filesRes.error.message });
+    if (filesRes.ok) {
+      setFiles(filesRes.data);
+      // Only the first load follows the link; later ones must not move the user.
+      const target = filesRes.data.find((f) => f.id === unopenedLink.current);
+      unopenedLink.current = null;
+      if (target) setFolderId(target.folderId);
+    } else push({ kind: "error", text: filesRes.error.message });
     if (foldersRes.ok) setFolders(foldersRes.data);
     setLoading(false);
   }, [trashed, push]);
@@ -89,14 +103,11 @@ export function FilesPage() {
   };
 
   const plural = (count: number) => `${count} file${count > 1 ? "s" : ""}`;
-  const remove = (ids: string[]) => {
-    if (trashed && !window.confirm(`Permanently delete ${plural(ids.length)}? This can't be undone.`)) return;
-    void forEachFile(ids, api.deleteFile, (n) => (trashed ? `Permanently deleted ${plural(n)}.` : `Moved ${plural(n)} to trash.`));
-  };
+  const remove = (ids: string[]) =>
+    trashed ? setPurging(ids) : void forEachFile(ids, api.deleteFile, (n) => `Moved ${plural(n)} to trash.`);
   const restore = (ids: string[]) => void forEachFile(ids, api.restoreFile, (n) => `Restored ${plural(n)}.`);
 
   const emptyTrash = async () => {
-    if (!window.confirm("Permanently delete everything in the trash? This can't be undone.")) return;
     const res = await api.emptyTrash();
     if (res.ok) {
       setFiles([]);
@@ -122,8 +133,8 @@ export function FilesPage() {
     ? { title: "No matching files", body: "Try a different search." }
     : {
         files: folderId
-          ? { title: "This folder is empty", body: "Drop a file above to add it here." }
-          : { title: "Nothing here yet", body: "Drop a file above to store it encrypted." },
+          ? { title: "This folder is empty", body: "Upload a file to add it here." }
+          : { title: "Nothing here yet", body: "Upload a file or drop one above." },
         favorites: { title: "No favorites", body: "Star a file to find it here." },
         trash: { title: "The trash is empty", body: "Deleted files stay here for 30 days." },
       }[section];
@@ -132,18 +143,18 @@ export function FilesPage() {
     <div className="flex gap-6">
       <div className="min-w-0 flex-1">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">Files</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">Files</h1>
           <div className="flex gap-1" role="group" aria-label="Section">
             {(["files", "favorites", "trash"] as const).map((s) => (
               <button
                 key={s}
                 aria-pressed={section === s}
                 onClick={() => show(s)}
-                className={`focusable rounded-lg px-3 py-1.5 text-sm capitalize ${
-                  section === s ? "bg-accent-soft text-accent" : "text-ink-muted hover:bg-base-800"
+                className={`focusable rounded px-3 py-1.5 text-[15px] ${
+                  section === s ? "bg-accent-soft text-accent" : "text-ink-muted hover:bg-subtle"
                 }`}
               >
-                {s === "files" ? "All files" : s}
+                {SECTIONS[s]}
               </button>
             ))}
           </div>
@@ -170,19 +181,19 @@ export function FilesPage() {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search files"
               aria-label="Search files"
-              className="focusable w-full rounded-lg border border-line bg-base-850 py-2 pl-9 pr-3 text-sm placeholder:text-ink-faint"
+              className="focusable w-full rounded border border-line-strong bg-surface py-2 pl-9 pr-3 text-[15px] placeholder:text-ink-faint"
             />
           </div>
-          {trashed && files.length > 0 && <Button variant="danger" onClick={emptyTrash}>Empty trash</Button>}
-          <div className="flex overflow-hidden rounded-lg border border-line">
+          {trashed && files.length > 0 && <Button variant="danger" onClick={() => setPurging("all")}>Empty trash</Button>}
+          <div className="flex overflow-hidden rounded border border-line-strong">
             <button
-              className={`focusable px-3 py-2 ${view === "grid" ? "bg-base-700 text-ink" : "text-ink-muted hover:bg-base-800"}`}
+              className={`focusable px-3 py-2 ${view === "grid" ? "bg-subtle text-ink" : "text-ink-muted hover:bg-subtle"}`}
               onClick={() => setView("grid")}
               aria-label="Grid view"
               aria-pressed={view === "grid"}
             ><GridIcon /></button>
             <button
-              className={`focusable px-3 py-2 ${view === "list" ? "bg-base-700 text-ink" : "text-ink-muted hover:bg-base-800"}`}
+              className={`focusable px-3 py-2 ${view === "list" ? "bg-subtle text-ink" : "text-ink-muted hover:bg-subtle"}`}
               onClick={() => setView("list")}
               aria-label="List view"
               aria-pressed={view === "list"}
@@ -192,7 +203,7 @@ export function FilesPage() {
 
         {/* Selection bar */}
         {selected.size > 0 && (
-          <div className="mt-4 flex items-center justify-between rounded-lg border border-accent/40 bg-accent-soft/40 px-4 py-2 text-sm">
+          <div className="mt-4 flex items-center justify-between rounded border border-accent/40 bg-accent-soft/40 px-4 py-2 text-sm">
             <span>{selected.size} selected</span>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
@@ -211,15 +222,14 @@ export function FilesPage() {
           ) : view === "grid" ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {visible.map((f) => (
-                <Tilt key={f.id} strength={5}>
-                  <FileCard
+                <FileCard
+                  key={f.id}
                     file={f}
                     selected={selected.has(f.id)}
                     onSelect={() => toggleSelect(f.id)}
                     onOpen={() => setActiveId(f.id)}
                     onFavorite={trashed ? undefined : () => toggleFavorite(f)}
                   />
-                </Tilt>
               ))}
             </div>
           ) : (
@@ -242,16 +252,37 @@ export function FilesPage() {
           onFavorite={() => toggleFavorite(active)}
           onDownload={() => download(active)}
           onShare={() => setSharing(active)}
-          onRename={() => {
-            const name = window.prompt("New name", active.originalFilename)?.trim();
-            if (name && name !== active.originalFilename) void update(active.id, { originalFilename: name });
-          }}
+          onRename={() => setRenaming(active)}
+          onPreview={() => setPreviewing(active)}
           onMove={(id) => void update(active.id, { folderId: id })}
           onRestore={() => restore([active.id])}
           onDelete={() => remove([active.id])}
         />
       )}
       {sharing && <ShareDialog file={sharing} onClose={() => setSharing(null)} />}
+      {previewing && <PreviewDialog file={previewing} onClose={() => setPreviewing(null)} />}
+      {renaming && (
+        <NameDialog
+          title="Rename file"
+          initial={renaming.originalFilename}
+          submit="Rename"
+          onSubmit={(name) => void update(renaming.id, { originalFilename: name })}
+          onClose={() => setRenaming(null)}
+        />
+      )}
+      {purging && (
+        <ConfirmDialog
+          title={purging === "all" ? "Empty the trash?" : `Delete ${plural(purging.length)} for good?`}
+          body="This can't be undone."
+          confirm={purging === "all" ? "Empty trash" : "Delete"}
+          onConfirm={() =>
+            void (purging === "all"
+              ? emptyTrash()
+              : forEachFile(purging, api.deleteFile, (n) => `Permanently deleted ${plural(n)}.`))
+          }
+          onClose={() => setPurging(null)}
+        />
+      )}
     </div>
   );
 }
@@ -261,7 +292,7 @@ function FileCard({ file, selected, onSelect, onOpen, onFavorite }: {
 }) {
   const displayName = file.originalFilename;
   return (
-    <div className={`card group relative p-4 transition-colors hover:border-base-600 ${selected ? "ring-2 ring-accent" : ""}`}>
+    <div className={`card group relative p-4 transition-colors hover:border-line-strong ${selected ? "ring-2 ring-accent" : ""}`}>
       <input
         type="checkbox"
         checked={selected}
@@ -280,7 +311,6 @@ function FileCard({ file, selected, onSelect, onOpen, onFavorite }: {
       </button>
       <div className="mt-3 flex items-center justify-between text-xs text-ink-faint">
         <span>{formatBytes(file.sizeBytes)}</span>
-        <LockBadge />
       </div>
     </div>
   );
@@ -298,7 +328,7 @@ function FileTable({ files, selected, onToggle, onOpen, onFavorite }: {
             <th className="px-4 py-3 font-medium">Name</th>
             <th className="hidden px-4 py-3 font-medium sm:table-cell">Type</th>
             <th className="hidden px-4 py-3 font-medium md:table-cell">Size</th>
-            <th className="hidden px-4 py-3 font-medium lg:table-cell">Modified</th>
+            <th className="hidden px-4 py-3 font-medium xl:table-cell">Added</th>
             <th className="w-10 px-4 py-3"></th>
           </tr>
         </thead>
@@ -306,7 +336,7 @@ function FileTable({ files, selected, onToggle, onOpen, onFavorite }: {
           {files.map((f) => {
             const displayName = f.originalFilename;
             return (
-              <tr key={f.id} className="border-b border-line/60 last:border-0 hover:bg-base-850/60">
+              <tr key={f.id} className="border-b border-line/60 last:border-0 hover:bg-hover/60">
                 <td className="px-4 py-3">
                   <input type="checkbox" checked={selected.has(f.id)} onChange={() => onToggle(f.id)} className="h-4 w-4 accent-accent" aria-label={`Select ${displayName}`} />
                 </td>
@@ -318,7 +348,7 @@ function FileTable({ files, selected, onToggle, onOpen, onFavorite }: {
                 </td>
                 <td className="hidden px-4 py-3 text-ink-muted sm:table-cell">{fileKind(f.mimeType)}</td>
                 <td className="hidden px-4 py-3 text-ink-muted md:table-cell">{formatBytes(f.sizeBytes)}</td>
-                <td className="hidden px-4 py-3 text-ink-muted lg:table-cell">{formatDate(f.updatedAt)}</td>
+                <td className="hidden px-4 py-3 text-ink-muted xl:table-cell">{formatDate(f.createdAt)}</td>
                 <td className="px-4 py-3">
                   {onFavorite && (
                     <button onClick={() => onFavorite(f)} className="focusable text-ink-faint hover:text-warn" aria-label={`Favorite ${displayName}`} aria-pressed={f.favorite}>
@@ -335,12 +365,13 @@ function FileTable({ files, selected, onToggle, onOpen, onFavorite }: {
   );
 }
 
-function DetailsPanel({ file, folders, onClose, onFavorite, onDownload, onShare, onRename, onMove, onRestore, onDelete }: {
+function DetailsPanel({ file, folders, onClose, onFavorite, onDownload, onPreview, onShare, onRename, onMove, onRestore, onDelete }: {
   file: VaultFile;
   folders: Folder[];
   onClose: () => void;
   onFavorite: () => void;
   onDownload: () => void;
+  onPreview: () => void;
   onShare: () => void;
   onRename: () => void;
   onMove: (folderId: string | null) => void;
@@ -349,22 +380,17 @@ function DetailsPanel({ file, folders, onClose, onFavorite, onDownload, onShare,
 }) {
   return (
     // A bottom sheet on small screens, a side column on wide ones.
-    <aside className="fixed inset-x-0 bottom-0 z-30 max-h-[80vh] overflow-y-auto xl:static xl:max-h-none xl:w-72 xl:shrink-0 xl:overflow-visible">
-      <div className="card p-5 xl:sticky xl:top-24">
-        <div className="mb-4 flex items-start justify-between">
-          <h2 className="text-sm font-semibold text-ink">Details</h2>
-          <button onClick={onClose} className="focusable text-ink-faint hover:text-ink" aria-label="Close details">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    <aside className="fixed inset-x-0 bottom-0 z-30 max-h-[80vh] overflow-y-auto lg:static lg:max-h-none lg:w-72 lg:shrink-0 lg:overflow-visible">
+      <div className="card p-5 lg:sticky lg:top-24">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="min-w-0 break-words text-lg font-semibold leading-snug">{file.originalFilename}</h2>
+          <button onClick={onClose} className="focusable rounded text-ink-muted hover:text-ink" aria-label="Close details">
+            <CloseIcon />
           </button>
         </div>
-        <div className="mb-4 hidden place-items-center rounded-lg bg-base-850 py-8 xl:grid">
-          <FileGlyph mime={file.mimeType} />
-        </div>
-        <p className="break-all text-sm font-medium text-ink">{file.originalFilename}</p>
-        <dl className="mt-4 space-y-2 text-xs">
+        <dl className="mt-3 space-y-1.5 text-sm">
           <Row k="Type" v={fileKind(file.mimeType)} />
           <Row k="Size" v={formatBytes(file.sizeBytes)} />
-          <Row k="Encrypted" v="AES-256 at rest" />
           <Row k="Added" v={formatDate(file.createdAt)} />
           {file.deletedAt && <Row k="Deleted" v={formatDate(file.deletedAt)} />}
         </dl>
@@ -374,19 +400,26 @@ function DetailsPanel({ file, folders, onClose, onFavorite, onDownload, onShare,
             <Button variant="danger" onClick={onDelete}>Delete permanently</Button>
           </div>
         ) : (
-          <div className="mt-5 flex flex-col gap-2">
-            <Select label="Folder" value={file.folderId ?? ""} onChange={(e) => onMove(e.target.value || null)}>
-              <option value="">No folder</option>
-              {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-            </Select>
-            <Button onClick={onDownload}>Download</Button>
-            <Button variant="subtle" onClick={onShare}>Share…</Button>
-            <Button variant="subtle" onClick={onRename}>Rename…</Button>
-            <Button variant="subtle" onClick={onFavorite}>
-              {file.favorite ? "Remove favorite" : "Add to favorites"}
-            </Button>
-            <Button variant="ghost" onClick={onDelete}>Move to trash</Button>
-          </div>
+          <>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <Button className="col-span-2" onClick={onPreview}>Open</Button>
+              <Button variant="subtle" onClick={onDownload}>Download</Button>
+              <Button variant="subtle" onClick={onShare}>Share</Button>
+            </div>
+            <div className="mt-5">
+              <Select label="Folder" value={file.folderId ?? ""} onChange={(e) => onMove(e.target.value || null)}>
+                <option value="">No folder</option>
+                {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+              </Select>
+            </div>
+            <div className="-mx-3 mt-4 flex flex-col items-start border-t border-line pt-3">
+              <Button variant="ghost" className="!px-3" onClick={onRename}>Rename</Button>
+              <Button variant="ghost" className="!px-3" onClick={onFavorite}>
+                {file.favorite ? "Remove from favorites" : "Add to favorites"}
+              </Button>
+              <Button variant="ghost" className="!px-3" onClick={onDelete}>Move to trash</Button>
+            </div>
+          </>
         )}
       </div>
     </aside>
@@ -414,13 +447,6 @@ function FileGlyph({ mime, small }: { mime: string; small?: boolean }) {
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z" />
       <path d="M14 2v6h6" />
     </svg>
-  );
-}
-function LockBadge() {
-  return (
-    <span className="inline-flex items-center gap-1 text-ok" title="Encrypted at rest">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-    </span>
   );
 }
 function StarIcon({ filled }: { filled: boolean }) {

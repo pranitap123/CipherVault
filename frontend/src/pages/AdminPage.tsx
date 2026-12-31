@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../context/AuthContext";
-import { Spinner, useToast } from "../components/ui";
-import { AccessCore } from "../features/admin/AccessCore";
-import { VaultDrawer } from "../features/admin/VaultDrawer";
+import { ConfirmDialog, Spinner, useToast } from "../components/ui";
 import { UsersPanel } from "../features/admin/UsersPanel";
 import { FilesPanel } from "../features/admin/FilesPanel";
 import { AuditPanel } from "../features/audit/AuditPanel";
@@ -14,6 +12,7 @@ export function AdminPage() {
   const { push } = useToast();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [files, setFiles] = useState<AdminFile[]>([]);
+  const [deleting, setDeleting] = useState<AdminFile | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -41,11 +40,6 @@ export function AdminPage() {
     void load();
   }, [load]);
 
-  const adminCount = useMemo(
-    () => users.filter((u) => u.role === "ADMIN").length,
-    [users]
-  );
-
   const handleRoleChange = async (userId: string, role: "USER" | "ADMIN") => {
     const previous = users;
     setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role } : u)));
@@ -62,8 +56,6 @@ export function AdminPage() {
   };
 
   const handleDeleteFile = async (fileId: string) => {
-    // Admin deletes skip the owner's trash.
-    if (!window.confirm("Permanently delete this file? This can't be undone.")) return;
     const previous = files;
     setFiles((prev) => prev.filter((f) => f.id !== fileId));
 
@@ -87,41 +79,37 @@ export function AdminPage() {
   }
 
   return (
-    <div className="admin-zone flex flex-col gap-6">
-      <div>
-        <h1 className="text-xl font-semibold" style={{ color: "var(--mist)" }}>
-          Access control
-        </h1>
-        <p className="mt-1 text-sm" style={{ color: "var(--mist-faint)" }}>
-          Every action below is enforced server-side — this page reflects what
-          the API allows, not the other way around.
-        </p>
+    <div>
+      <h1 className="text-3xl font-semibold tracking-tight">Admin</h1>
+      {user?.isDemo && (
+        <p className="mt-2 text-ink-muted">You're using the demo admin, so this shows demo accounts and their files only.</p>
+      )}
+
+      <div className="mt-8 grid gap-x-12 gap-y-10 lg:grid-cols-2">
+        <section>
+          <h2 className="mb-3 text-xl font-semibold">Members</h2>
+          <UsersPanel users={users} currentUserId={user?.id ?? ""} onRoleChange={handleRoleChange} />
+        </section>
+        <section>
+          <h2 className="mb-3 text-xl font-semibold">Everyone's files</h2>
+          <FilesPanel files={files} users={users} onDelete={setDeleting} />
+        </section>
       </div>
 
-      <AccessCore
-        adminCount={adminCount}
-        userCount={users.length - adminCount}
-        viewerRole={user?.role ?? "USER"}
-      />
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <VaultDrawer label="Members" count={users.length} defaultOpen>
-          <UsersPanel
-            users={users}
-            currentUserId={user?.id ?? ""}
-            onRoleChange={handleRoleChange}
-          />
-        </VaultDrawer>
-
-        <VaultDrawer label="All files" count={files.length}>
-          <FilesPanel files={files} onDelete={handleDeleteFile} />
-        </VaultDrawer>
-      </div>
-
-      <section className="card p-6">
-        <h2 className="mb-4 font-medium">Audit log</h2>
+      <section className="mt-14">
+        <h2 className="mb-4 text-xl font-semibold">Audit log</h2>
         <AuditPanel load={api.auditLogs} users={users} />
       </section>
+
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this file for good?"
+          body={`"${deleting.originalFilename}" skips its owner's trash and can't be recovered.`}
+          confirm="Delete file"
+          onConfirm={() => void handleDeleteFile(deleting.id)}
+          onClose={() => setDeleting(null)}
+        />
+      )}
     </div>
   );
 }

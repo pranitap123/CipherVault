@@ -1,15 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AdminUser, ApiResult, AuditFilter, AuditLog, AuditPage } from "../../types";
-import { formatAction, formatDateTime } from "../../lib/format";
+import { AUDIT_ACTIONS, formatAction, formatDateTime } from "../../lib/format";
 import { Button, Field, Select, Spinner } from "../../components/ui";
-
-const ACTIONS = [
-  "USER_REGISTER", "USER_LOGIN", "USER_LOGIN_FAILED", "USER_LOGOUT", "SESSION_REVOKE", "REFRESH_TOKEN_REUSE",
-  "EMAIL_VERIFIED", "PASSWORD_CHANGE", "PASSWORD_RESET", "MFA_ENABLE", "MFA_DISABLE", "MFA_RECOVERY_CODE_USED",
-  "ACCESS_TOKEN_CREATE", "ACCESS_TOKEN_REVOKE", "FILE_UPLOAD", "FILE_DOWNLOAD", "FILE_DELETE", "FILE_RESTORE",
-  "FILE_PURGE", "SHARE_CREATE", "SHARE_REVOKE", "SHARE_DOWNLOAD", "ADMIN_VIEW_ALL_FILES", "ADMIN_FILE_DELETE",
-  "ADMIN_VIEW_ALL_USERS", "ADMIN_ROLE_UPDATE", "ADMIN_VIEW_AUDIT_LOG",
-];
 
 /** Date inputs give a local calendar day; the API takes instants. */
 const dayStart = (day: string) => (day ? new Date(`${day}T00:00:00`).toISOString() : undefined);
@@ -67,7 +59,7 @@ export function AuditPanel({ load, users }: {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Select label="Action" value={action} onChange={(e) => setAction(e.target.value)}>
           <option value="">All actions</option>
-          {ACTIONS.filter((a) => users || !a.startsWith("ADMIN_")).map((a) => (
+          {AUDIT_ACTIONS.filter((a) => users || !a.startsWith("ADMIN_")).map((a) => (
             <option key={a} value={a}>{formatAction(a)}</option>
           ))}
         </Select>
@@ -87,14 +79,14 @@ export function AuditPanel({ load, users }: {
       ) : logs.length === 0 && !error ? (
         <p className="py-8 text-center text-sm text-ink-faint">No matching activity.</p>
       ) : (
-        <ul className="mt-4 divide-y divide-line text-sm">
+        <ul className="mt-4 divide-y divide-line border-t border-line">
           {logs.map((log) => (
             <li key={log.id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5">
               <span className="min-w-0 break-words">
                 <span className="font-medium">{formatAction(log.action)}</span>
-                {log.resource && <span className="text-ink-muted"> · {log.resource}</span>}
+                {log.resource && <span className="text-ink-muted"> {log.resource}</span>}
               </span>
-              <span className="text-xs text-ink-faint">
+              <span className="text-sm text-ink-faint">
                 {users && `${log.userEmail ?? "deleted user"} · `}
                 {log.ip && `${log.ip} · `}
                 {formatDateTime(log.createdAt)}

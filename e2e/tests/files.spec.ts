@@ -9,7 +9,10 @@ async function upload(page: Page) {
 }
 // Each card also has a "Favorite <name>" button.
 const fileCard = (page: Page, name = PDF.name) => page.getByRole("button", { name: new RegExp(`^(?!Favorite).*${name}`) });
-const answerPrompt = (page: Page, text?: string) => page.once("dialog", (dialog) => dialog.accept(text));
+async function answerName(page: Page, name: string, submit: string) {
+  await page.getByRole("dialog").getByLabel("Name").fill(name);
+  await page.getByRole("dialog").getByRole("button", { name: submit }).click();
+}
 
 test("uploads, downloads, renames, and trashes a file", async ({ page }) => {
   await register(page);
@@ -22,17 +25,17 @@ test("uploads, downloads, renames, and trashes a file", async ({ page }) => {
   expect(file.suggestedFilename()).toBe(PDF.name);
   expect(await readFile(await file.path())).toEqual(PDF.buffer);
 
-  answerPrompt(page, "renamed.pdf");
-  await page.getByRole("button", { name: "Rename…" }).click();
+  await page.getByRole("button", { name: "Rename" }).click();
+  await answerName(page, "renamed.pdf", "Rename");
   await expect(fileCard(page, "renamed.pdf")).toBeVisible();
 
   await page.getByRole("button", { name: "Add to favorites" }).click();
-  await page.getByRole("button", { name: "favorites", exact: true }).click();
+  await page.getByRole("button", { name: "Favorites", exact: true }).click();
   await fileCard(page, "renamed.pdf").click();
   await page.getByRole("button", { name: "Move to trash" }).click();
   await expect(page.getByText("No favorites")).toBeVisible();
 
-  await page.getByRole("button", { name: "trash", exact: true }).click();
+  await page.getByRole("button", { name: "Trash", exact: true }).click();
   await fileCard(page, "renamed.pdf").click();
   await page.getByRole("button", { name: "Restore" }).click();
   await expect(page.getByText("The trash is empty")).toBeVisible();
@@ -40,17 +43,17 @@ test("uploads, downloads, renames, and trashes a file", async ({ page }) => {
   await page.getByRole("button", { name: "All files" }).click();
   await fileCard(page, "renamed.pdf").click();
   await page.getByRole("button", { name: "Move to trash" }).click();
-  await page.getByRole("button", { name: "trash", exact: true }).click();
-  answerPrompt(page);
+  await page.getByRole("button", { name: "Trash", exact: true }).click();
   await page.getByRole("button", { name: "Empty trash" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Empty trash" }).click();
   await expect(page.getByText("Trash emptied.")).toBeVisible();
 });
 
 test("organizes files in folders", async ({ page }) => {
   await register(page);
   await upload(page);
-  answerPrompt(page, "Taxes");
   await page.getByRole("button", { name: "New folder" }).click();
+  await answerName(page, "Taxes", "Create folder");
   const folder = page.getByRole("button", { name: "Taxes" });
   await expect(folder).toBeVisible();
 
@@ -65,7 +68,7 @@ test("shares a file behind a password, then revokes the link", async ({ page, br
   await register(page);
   await upload(page);
   await fileCard(page).click();
-  await page.getByRole("button", { name: "Share…" }).click();
+  await page.getByRole("button", { name: "Share" }).click();
   await page.getByLabel("Password (optional)").fill("open sesame");
   await page.getByLabel("Download limit (optional)").fill("1");
   await page.getByRole("button", { name: "Create link" }).click();
@@ -91,7 +94,7 @@ test("shares a file behind a password, then revokes the link", async ({ page, br
   await visitor.getByRole("button", { name: "Download" }).click();
   await expect(visitor.getByRole("alert")).toBeVisible(); // the limit was 1
 
-  await page.getByRole("button", { name: "Share…" }).click();
+  await page.getByRole("button", { name: "Share" }).click();
   await page.getByRole("button", { name: "Create link" }).click();
   const second = await page.getByLabel("Link").inputValue();
   await page.getByRole("button", { name: "Done" }).click();

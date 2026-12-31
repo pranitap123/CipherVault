@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocation } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../context/AuthContext";
 import { Button, Field, useToast } from "../components/ui";
@@ -20,14 +21,15 @@ type Tab = keyof typeof TABS;
 
 export function SettingsPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<Tab>("profile");
+  const linked = (useLocation().state as { tab?: Tab } | null)?.tab;
+  const [tab, setTab] = useState<Tab>(linked ?? "profile");
   const { Content } = TABS[tab];
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
       {user?.isDemo && (
-        <p className="mt-4 rounded-lg border border-line bg-base-900 px-4 py-3 text-sm text-ink-muted">
+        <p className="mt-4 rounded border border-line bg-surface px-4 py-3 text-sm text-ink-muted">
           This is a shared demo account, so its profile, password, devices and tokens can't be changed. Create your own
           account to try those.
         </p>
@@ -40,8 +42,8 @@ export function SettingsPage() {
                 <button
                   onClick={() => setTab(id)}
                   aria-current={tab === id ? "page" : undefined}
-                  className={`focusable w-full rounded-lg px-3 py-2 text-left text-sm ${
-                    tab === id ? "bg-accent-soft text-accent" : "text-ink-muted hover:bg-base-800"
+                  className={`focusable w-full rounded px-3 py-2 text-left text-sm ${
+                    tab === id ? "bg-accent-soft text-accent" : "text-ink-muted hover:bg-subtle"
                   }`}
                 >
                   {TABS[id].label}
@@ -72,7 +74,7 @@ function ProfileTab() {
 
   return (
     <div className="card max-w-lg p-6">
-      <h2 className="mb-4 text-sm font-semibold text-ink">Profile</h2>
+      <h2 className="mb-4 text-lg font-semibold">Profile</h2>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <Field label="Name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
         <Field label="Email" value={user?.email ?? ""} disabled />
@@ -117,7 +119,7 @@ function PasswordCard() {
 
   return (
     <div className="card max-w-lg p-6">
-      <h2 className="mb-4 text-sm font-semibold text-ink">Change password</h2>
+      <h2 className="mb-4 text-lg font-semibold">Change password</h2>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <Field label="Current password" type="password" required value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
         <Field label="New password" type="password" required value={next} onChange={(e) => setNext(e.target.value)} error={error ?? undefined} hint="At least 8 characters." autoComplete="new-password" />
@@ -130,7 +132,7 @@ function PasswordCard() {
 function ActivityTab() {
   return (
     <div className="card p-6">
-      <h2 className="mb-4 text-sm font-semibold text-ink">Account activity</h2>
+      <h2 className="mb-4 text-lg font-semibold">Account activity</h2>
       <AuditPanel load={api.myActivity} />
     </div>
   );

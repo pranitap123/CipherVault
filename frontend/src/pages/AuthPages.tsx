@@ -3,56 +3,23 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../api";
 import { Button, Field, useToast } from "../components/ui";
-import { VaultDoor } from "../features/auth/VaultDoor";
+import { Wordmark } from "../components/Wordmark";
+import { useSlow } from "../lib/useSlow";
 
 /** Emailed links carry their token in the fragment, which is never sent to a server. */
 const tokenFromHash = (hash: string) => new URLSearchParams(hash.slice(1)).get("token") ?? "";
 
 function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
-    <div className="admin-zone grid min-h-screen lg:grid-cols-2">
-      {/* Left: form */}
-      <div className="flex items-center justify-center px-6 py-12">
-        <div className="w-full max-w-sm">
-          <div className="mb-8 flex items-center gap-2">
-            <div className="grid h-9 w-9 place-items-center rounded-lg bg-accent text-white">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <path d="M12 2 4 6v6c0 5 3.5 7.5 8 10 4.5-2.5 8-5 8-10V6l-8-4Z" />
-                <path d="m9 12 2 2 4-4" />
-              </svg>
-            </div>
-            <span className="text-lg font-semibold tracking-tight">CipherVault</span>
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-          <p className="mt-1 mb-6 text-sm text-ink-muted">{subtitle}</p>
-          {children}
-        </div>
-      </div>
-      {/* Right: 3D vault-door hero */}
-      <div
-        className="relative hidden items-center justify-center overflow-hidden p-12 lg:flex"
-        style={{ background: "radial-gradient(120% 120% at 50% 0%, var(--graphite) 0%, var(--obsidian) 70%)" }}
-      >
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.05]"
-          style={{
-            backgroundImage:
-              "linear-gradient(var(--brass) 1px, transparent 1px), linear-gradient(90deg, var(--brass) 1px, transparent 1px)",
-            backgroundSize: "32px 32px",
-          }}
-        />
-        <div className="relative flex flex-col items-center gap-8">
-          <VaultDoor />
-          <div className="max-w-xs text-center">
-            <div className="mb-4 inline-flex rounded-full px-3 py-1 font-mono text-xs" style={{ background: "var(--steel)", color: "var(--brass-glow)" }}>
-              AES-256 · encrypted at rest
-            </div>
-            <p className="text-lg font-medium leading-snug" style={{ color: "var(--mist)" }}>
-              Every file is encrypted with its own key before it touches disk.
-            </p>
-          </div>
-        </div>
-      </div>
+    <div className="mx-auto min-h-screen max-w-6xl px-5 sm:px-8">
+      <header className="py-6">
+        <Link to="/" className="focusable inline-block rounded-sm" aria-label="CipherVault home"><Wordmark /></Link>
+      </header>
+      <main className="mx-auto max-w-sm pb-16 pt-10 sm:pt-20">
+        <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+        <p className="mb-8 mt-2 text-ink-muted">{subtitle}</p>
+        {children}
+      </main>
     </div>
   );
 }
@@ -60,14 +27,14 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle: st
 export function LoginPage() {
   const { login, loginMfa, sessionExpired } = useAuth();
   const navigate = useNavigate();
-  // The landing page's demo buttons pass credentials this way, not in the URL.
-  const demo = useLocation().state as { email?: string; password?: string } | null;
-  const [email, setEmail] = useState(demo?.email ?? "");
-  const [password, setPassword] = useState(demo?.password ?? "");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const slow = useSlow(loading);
 
   const submit = async () => {
     setError(null);
@@ -101,7 +68,7 @@ export function LoginPage() {
           <Button type="submit" loading={loading}>Verify</Button>
           <button
             type="button"
-            className="focusable text-center text-sm text-accent hover:text-accent-hover"
+            className="link self-center text-sm"
             onClick={() => { setMfaToken(null); setCode(""); setError(null); }}
           >
             Back to sign in
@@ -128,14 +95,15 @@ export function LoginPage() {
           autoComplete="current-password"
         />
         <div className="flex justify-end">
-          <Link to="/forgot-password" className="text-xs text-accent hover:text-accent-hover">
+          <Link to="/forgot-password" className="link text-sm">
             Forgot password?
           </Link>
         </div>
         <Button type="submit" loading={loading}>Sign in</Button>
+        {slow && <p className="text-sm text-ink-muted" role="status">The server is waking up. This can take up to a minute.</p>}
         <p className="text-center text-sm text-ink-muted">
           New here?{" "}
-          <Link to="/register" className="text-accent hover:text-accent-hover">Create an account</Link>
+          <Link to="/register" className="link">Create an account</Link>
         </p>
       </form>
     </AuthLayout>
@@ -161,7 +129,7 @@ export function RegisterPage() {
   };
 
   return (
-    <AuthLayout title="Create your vault" subtitle="Start storing files with encryption at rest.">
+    <AuthLayout title="Create your vault" subtitle="Free, with 5 GB of space. Only an email address is needed.">
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
         <Field label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
@@ -178,7 +146,7 @@ export function RegisterPage() {
         <Button type="submit" loading={loading}>Create account</Button>
         <p className="text-center text-sm text-ink-muted">
           Already have an account?{" "}
-          <Link to="/login" className="text-accent hover:text-accent-hover">Sign in</Link>
+          <Link to="/login" className="link">Sign in</Link>
         </p>
       </form>
     </AuthLayout>
@@ -205,14 +173,14 @@ export function ForgotPasswordPage() {
         <div className="card p-5 text-sm text-ink-muted">
           If an account exists for <span className="text-ink">{email}</span>, a reset link is on its way.
           <div className="mt-4">
-            <Link to="/login" className="text-accent hover:text-accent-hover">Back to sign in</Link>
+            <Link to="/login" className="link">Back to sign in</Link>
           </div>
         </div>
       ) : (
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <Field label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <Button type="submit" loading={loading}>Send reset link</Button>
-          <Link to="/login" className="text-center text-sm text-accent hover:text-accent-hover">Back to sign in</Link>
+          <Link to="/login" className="link self-center text-sm">Back to sign in</Link>
         </form>
       )}
     </AuthLayout>
@@ -239,7 +207,7 @@ export function ResetPasswordPage() {
   };
 
   return (
-    <AuthLayout title="Choose a new password" subtitle="Make it strong and unique.">
+    <AuthLayout title="Choose a new password" subtitle="You'll be signed out everywhere else.">
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         {!token && (
           <div className="card border-warn/40 p-3 text-xs text-warn">
@@ -283,7 +251,7 @@ export function VerifyEmailPage() {
   };
 
   return (
-    <AuthLayout title="Verify your email" subtitle="Confirm your address to secure your vault.">
+    <AuthLayout title="Verify your email" subtitle="This confirms the address belongs to you.">
       <div className="card p-5 text-sm text-ink-muted">
         {status === "verifying" && <p>Checking your link…</p>}
         {status === "done" && <p className="text-ok">Your email is verified.</p>}

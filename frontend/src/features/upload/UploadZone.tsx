@@ -63,29 +63,19 @@ export function UploadZone({ folderId, onUploaded }: {
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
-        onClick={() => inputRef.current?.click()}
-        className={`focusable flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors ${
-          dragOver ? "border-accent bg-accent-soft/40" : "border-line hover:border-base-600"
+        className={`flex flex-wrap items-center gap-x-4 gap-y-3 rounded-md border border-dashed px-5 py-4 ${
+          dragOver ? "border-accent bg-accent-soft" : "border-line-strong"
         }`}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
       >
-        <div className="grid h-11 w-11 place-items-center rounded-full bg-accent-soft text-accent">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M12 16V4m0 0 4 4m-4-4L8 8" />
-            <path d="M20 16v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2" />
-          </svg>
-        </div>
-        <p className="text-sm font-medium text-ink">Drop files to upload</p>
-        <p className="text-xs text-ink-faint">or click to browse · PDF, PNG or JPEG up to 5 MB · encrypted on arrival</p>
+        <Button onClick={() => inputRef.current?.click()}>Upload files</Button>
+        <p className="text-ink-muted">or drop them here. PDF, PNG or JPEG, up to 5 MB each.</p>
         <input
           ref={inputRef}
           type="file"
           multiple
           accept={ACCEPT}
           className="hidden"
-          onClick={(e) => e.stopPropagation()}
+          aria-label="Choose files to upload"
           onChange={(e) => {
             if (e.target.files) void enqueue(Array.from(e.target.files));
             e.target.value = ""; // so the same file can be picked again
@@ -102,7 +92,7 @@ export function UploadZone({ folderId, onUploaded }: {
                   <span className="truncate text-sm text-ink">{it.file.name}</span>
                   <span className="shrink-0 text-xs text-ink-faint">{formatBytes(it.file.size)}</span>
                 </div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-base-800">
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle">
                   <div
                     className={`h-full rounded-full transition-all ${
                       it.state === "error" ? "bg-danger" : "bg-accent"

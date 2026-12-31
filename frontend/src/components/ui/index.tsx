@@ -25,12 +25,12 @@ export function Button({
   loading?: boolean;
 }) {
   const base =
-    "focusable inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all duration-150 active:translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:translate-y-0";
+    "focusable inline-flex items-center justify-center gap-2 rounded px-4 py-2 text-[15px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55";
   const styles: Record<Variant, string> = {
-    primary: "bg-accent hover:bg-accent-hover text-base-950 shadow-[0_4px_0_0_rgba(0,0,0,0.35)] active:shadow-[0_1px_0_0_rgba(0,0,0,0.35)]",
-    ghost: "bg-transparent hover:bg-base-800 text-ink-muted hover:text-ink",
-    danger: "bg-danger/90 hover:bg-danger text-white shadow-[0_4px_0_0_rgba(0,0,0,0.35)] active:shadow-[0_1px_0_0_rgba(0,0,0,0.35)]",
-    subtle: "bg-base-800 hover:bg-base-700 text-ink",
+    primary: "bg-accent text-accent-on enabled:hover:bg-accent-hover",
+    subtle: "border border-line-strong bg-surface text-ink enabled:hover:bg-hover",
+    ghost: "text-ink-muted enabled:hover:bg-hover enabled:hover:text-ink",
+    danger: "border border-danger/50 bg-surface text-danger enabled:hover:bg-danger/10",
   };
   return (
     <button
@@ -57,17 +57,17 @@ export function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-ink-muted">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium">{label}</span>
       <input
-        className={`focusable w-full rounded-lg border bg-base-850 px-3 py-2 text-sm text-ink placeholder:text-ink-faint ${
-          error ? "border-danger" : "border-line"
+        className={`focusable h-10 w-full rounded border bg-surface px-3 text-[15px] text-ink placeholder:text-ink-faint disabled:bg-hover disabled:text-ink-muted ${
+          error ? "border-danger" : "border-line-strong"
         }`}
         {...rest}
       />
       {error ? (
-        <span className="mt-1 block text-xs text-danger">{error}</span>
+        <span className="mt-1.5 block text-sm text-danger">{error}</span>
       ) : hint ? (
-        <span className="mt-1 block text-xs text-ink-faint">{hint}</span>
+        <span className="mt-1.5 block text-sm text-ink-faint">{hint}</span>
       ) : null}
     </label>
   );
@@ -101,7 +101,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`card px-4 py-3 text-sm shadow-lg ${
+            className={`card px-4 py-3 text-[15px] shadow-md ${
               t.kind === "error" ? "border-danger/50 text-danger" : "border-ok/50 text-ok"
             }`}
             role="status"
@@ -121,33 +121,23 @@ export function useToast() {
 }
 
 // --- Empty state ---
-export function EmptyState({
-  title,
-  body,
-  action,
-}: {
-  title: string;
-  body: string;
-  action?: ReactNode;
-}) {
+export function EmptyState({ title, body }: { title: string; body: string }) {
   return (
-    <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
-      <div className="grid h-12 w-12 place-items-center rounded-full bg-accent-soft text-accent">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M12 2 4 6v6c0 5 3.5 7.5 8 10 4.5-2.5 8-5 8-10V6l-8-4Z" />
-        </svg>
-      </div>
-      <h3 className="text-base font-semibold text-ink">{title}</h3>
-      <p className="max-w-sm text-sm text-ink-muted">{body}</p>
-      {action}
+    <div className="rounded-md border border-dashed border-line-strong px-6 py-14 text-center">
+      <h3 className="font-semibold">{title}</h3>
+      <p className="mt-1 text-ink-muted">{body}</p>
     </div>
   );
 }
 
-
 // --- Dialog ---
 /** Native <dialog>, which handles focus trapping, Escape and the backdrop. */
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, wide, children }: {
+  title: string;
+  onClose: () => void;
+  wide?: boolean;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -160,13 +150,74 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
       aria-label={title}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="w-full max-w-md rounded-xl border border-line bg-base-900 p-0 text-ink backdrop:bg-black/60"
+      className={`m-auto w-[calc(100%-2rem)] rounded-md border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/45 ${wide ? "max-w-4xl" : "max-w-md"}`}
     >
       <div className="p-6">
-        <h2 className="mb-4 text-lg font-semibold">{title}</h2>
+        <div className="mb-4 flex items-start justify-between gap-4">
+          <h2 className="min-w-0 break-words text-xl font-semibold">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="focusable -m-1 rounded p-1 text-ink-muted hover:text-ink">
+            <CloseIcon />
+          </button>
+        </div>
         {children}
       </div>
     </dialog>
+  );
+}
+
+/** Asks for a name, for creating and renaming things. */
+export function NameDialog({ title, label = "Name", initial = "", submit, onSubmit, onClose }: {
+  title: string;
+  label?: string;
+  initial?: string;
+  submit: string;
+  onSubmit: (name: string) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(initial);
+  const save = () => {
+    const next = name.trim();
+    if (!next) return;
+    if (next !== initial) onSubmit(next);
+    onClose();
+  };
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <Field label={label} required maxLength={255} autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="mt-6 flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit">{submit}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** For actions that can't be undone. */
+export function ConfirmDialog({ title, body, confirm, onConfirm, onClose }: {
+  title: string;
+  body: string;
+  confirm: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <p className="text-ink-muted">{body}</p>
+      <div className="mt-6 flex justify-end gap-2">
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant="danger" onClick={() => { onConfirm(); onClose(); }}>{confirm}</Button>
+      </div>
+    </Dialog>
+  );
+}
+
+export function CloseIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="m6 6 12 12M18 6 6 18" />
+    </svg>
   );
 }
 
@@ -178,9 +229,9 @@ export function Select({
 }: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-ink-muted">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium">{label}</span>
       <select
-        className="focusable w-full rounded-lg border border-line bg-base-850 px-3 py-2 text-sm text-ink"
+        className="focusable h-10 w-full rounded border border-line-strong bg-surface px-3 text-[15px] text-ink"
         {...rest}
       >
         {children}
@@ -202,14 +253,14 @@ export function CopyField({ label, value }: { label: string; value: string }) {
   };
   return (
     <div>
-      <span className="mb-1.5 block text-sm font-medium text-ink-muted">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium">{label}</span>
       <div className="flex gap-2">
         <input
           readOnly
           aria-label={label}
           value={value}
           onFocus={(e) => e.target.select()}
-          className="focusable min-w-0 flex-1 rounded-lg border border-line bg-base-850 px-3 py-2 font-mono text-xs"
+          className="focusable min-w-0 flex-1 rounded border border-line-strong bg-hover px-3 py-2 font-mono text-sm"
         />
         <Button variant="subtle" onClick={copy}>Copy</Button>
       </div>

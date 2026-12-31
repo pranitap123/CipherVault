@@ -30,8 +30,8 @@ function AdminOnly({ children }: { children: ReactNode }) {
 }
 
 function PublicOnly({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
-  if (loading) return <div className="grid min-h-screen place-items-center text-ink-muted"><Spinner /></div>;
+  const { user } = useAuth();
+  // Doesn't wait for the session check: the form should appear at once.
   if (user) return <Navigate to="/app" replace />;
   return <>{children}</>;
 }

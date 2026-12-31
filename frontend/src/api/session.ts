@@ -32,6 +32,7 @@ let refreshing: Promise<SessionResponse> | null = null;
  * lock makes other tabs take turns: they share the same cookie.
  */
 export function refreshSession(): Promise<SessionResponse> {
+  const tokenBefore = accessToken;
   const request = async () => (await authHttp.post<SessionResponse>("/refresh")).data;
   refreshing ??= (navigator.locks ? navigator.locks.request("cv-refresh", request) : request())
     .then((session) => {
@@ -41,9 +42,11 @@ export function refreshSession(): Promise<SessionResponse> {
     .catch((error: unknown) => {
       // Only a refusal ends the session. A network blip shouldn't sign anyone out.
       if (axios.isAxiosError(error) && error.response?.status === 401) {
-        const wasSignedIn = accessToken !== null;
-        setAccessToken(null);
-        if (wasSignedIn) notifySessionLost();
+        // Someone may have signed in again while this was in flight.
+        if (accessToken === tokenBefore) {
+          setAccessToken(null);
+          if (tokenBefore) notifySessionLost();
+        }
       }
       throw error;
     })

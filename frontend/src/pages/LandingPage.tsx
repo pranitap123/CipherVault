@@ -1,288 +1,202 @@
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { API_URL } from "../api/session";
+import { Wordmark } from "../components/Wordmark";
+import { Button } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
-import { Tilt } from "../components/ui/Tilt";
-import { VaultHero } from "../features/landing/VaultHero";
+import { CipherDemo } from "../features/landing/CipherDemo";
+import { useSlow } from "../lib/useSlow";
 
-const FEATURES = [
-  {
-    title: "Envelope encryption",
-    body: "Every file gets its own random data key, encrypted with AES-256-GCM. That key is then wrapped under a master key — rotating the master key never touches file content.",
-    icon: <LockIcon />,
-  },
-  {
-    title: "Role-based access control",
-    body: "USER and ADMIN roles, enforced server-side on every /admin route. A regular account gets a 403 from the API itself, not just a hidden button.",
-    icon: <ShieldIcon />,
-  },
-  {
-    title: "Tamper detection",
-    body: "GCM's authentication tag means a corrupted or tampered file throws on decrypt instead of silently returning garbage bytes.",
-    icon: <AlertIcon />,
-  },
-  {
-    title: "Audit logging",
-    body: "Every upload, download, delete, and admin action — including role changes — is written to an audit log you can search by date, action and user.",
-    icon: <ListIcon />,
-  },
-  {
-    title: "Rate limiting",
-    body: "Global and auth-specific limits plus tighter ones on sign-in, counted both per IP and per account, so spreading guesses across addresses does not help.",
-    icon: <GaugeIcon />,
-  },
-  {
-    title: "Docker & tested",
-    body: "Multi-stage Docker builds, health-gated startup order in compose, and an integration suite that runs against real PostgreSQL and Redis.",
-    icon: <BoxIcon />,
-  },
+const REPO = "https://github.com/pranitap123/CipherVault";
+const source = (path: string) => `${REPO}/blob/main/${path}`;
+const API_DOCS = `${API_URL}/api-docs`;
+
+const STEPS = [
+  ["Check", "The file's contents decide its type, not its name. Only PDF, PNG and JPEG get through."],
+  ["Encrypt", "A new random key encrypts the file with AES-256-GCM. No two files share a key."],
+  ["Lock the key", "That key is encrypted under a master key, so neither the database nor the storage can open a file alone."],
+  ["Verify", "Every download is checked against its tag first. A file that was altered is refused and raises an alert."],
+];
+
+const DECISIONS = [
+  ["Stolen sessions", "Refresh tokens work once. If a used one comes back, the whole session ends.", "backend/src/auth/sessionService.ts"],
+  ["Key rotation", "Changing the master key re-encrypts the small keys, not the files, and needs no downtime.", "backend/src/services/keyRotation.ts"],
+  ["Background work", "Email and deletion run on a queue with retries. If Redis is down, the job runs in the API.", "backend/src/queue/queue.ts"],
+  ["Long lists", "Pages are found by position in an index, so page 500 loads as fast as page 1.", "backend/src/utils/pagination.ts"],
+  ["Tracing", "One trace follows a request through the queue to the worker and its queries.", "backend/src/instrumentation.ts"],
+  ["Tests", "The backend tests use real PostgreSQL and Redis. Browser tests drive the production images.", "e2e/tests"],
+] as const;
+
+const ACCOUNTS = {
+  member: { email: "demo@ciphervault.dev", password: "DemoPass123!" },
+  admin: { email: "admin@ciphervault.dev", password: "ChangeMe123!" },
+};
+const ABILITIES: [string, boolean, boolean][] = [
+  ["Upload, organize and share files", true, true],
+  ["See their own activity", true, true],
+  ["See and delete other people's files", false, true],
+  ["Change someone's role", false, true],
+  ["Search the full audit log", false, true],
 ];
 
 export function LandingPage() {
   const { user } = useAuth();
-
   return (
-    <div className="admin-zone min-h-screen" style={{ background: "var(--obsidian)" }}>
-      {/* Nav */}
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
-        <div className="flex items-center gap-2">
-          <div
-            className="grid h-8 w-8 place-items-center rounded-lg"
-            style={{ background: "var(--brass)", color: "var(--obsidian)" }}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <path d="M12 2 4 6v6c0 5 3.5 7.5 8 10 4.5-2.5 8-5 8-10V6l-8-4Z" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-          </div>
-          <span className="font-semibold tracking-tight" style={{ color: "var(--mist)" }}>
-            CipherVault
-          </span>
-        </div>
-        <Link
-          to={user ? "/app" : "/login"}
-          className="focusable rounded-lg px-4 py-2 text-sm font-medium transition-colors"
-          style={{ background: "var(--brass)", color: "var(--obsidian)" }}
-        >
-          {user ? "Go to dashboard" : "Sign in"}
-        </Link>
+    <div className="mx-auto max-w-6xl px-5 sm:px-8">
+      <header className="flex items-center justify-between gap-4 py-6">
+        <Wordmark />
+        <nav className="flex items-center gap-5 text-[15px] sm:gap-7">
+          <a href={REPO} className="focusable rounded-sm text-ink-muted hover:text-ink">Source</a>
+          <Link to={user ? "/app" : "/login"} className="focusable rounded-sm font-medium hover:text-accent">
+            {user ? "Open your files" : "Sign in"}
+          </Link>
+        </nav>
       </header>
 
-      {/* Hero */}
-      <section className="relative mx-auto flex max-w-6xl flex-col items-center gap-10 overflow-hidden px-6 pb-20 pt-8 text-center lg:flex-row lg:text-left">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.05]"
-          style={{
-            backgroundImage:
-              "linear-gradient(var(--brass) 1px, transparent 1px), linear-gradient(90deg, var(--brass) 1px, transparent 1px)",
-            backgroundSize: "36px 36px",
-          }}
+      <main>
+        <section className="grid gap-10 pb-20 pt-10 lg:grid-cols-[1fr_1.1fr] lg:gap-16 lg:pb-28 lg:pt-20">
+          <div>
+            <h1 className="text-[2.6rem] font-semibold leading-[1.05] tracking-tight sm:text-6xl">
+              Change one byte and the file won't open.
+            </h1>
+            <p className="mt-6 max-w-md text-lg leading-relaxed text-ink-muted">
+              CipherVault stores your documents encrypted, each with its own key, and checks them every time they're
+              opened. If anything was altered in storage, you find out.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
+              <a href="#demo" className="focusable rounded bg-accent px-5 py-3 font-medium text-accent-on hover:bg-accent-hover">
+                Look around the demo
+              </a>
+              <Link to="/register" className="link font-medium">Create an account</Link>
+            </div>
+          </div>
+          <div>
+            <CipherDemo />
+            <p className="mt-3 text-sm text-ink-faint">
+              Real encryption, running in your browser. Nothing you type is sent anywhere.
+            </p>
+          </div>
+        </section>
+
+        <img
+          src="/app.webp"
+          width={2400}
+          height={1360}
+          alt="The CipherVault file list, with one document open in the details panel"
+          className="h-auto w-full rounded-md border border-line"
         />
-        <div className="relative flex-1">
-          <div
-            className="mb-5 inline-flex rounded-full px-3 py-1 font-mono text-xs"
-            style={{ background: "var(--steel)", color: "var(--brass-glow)" }}
-          >
-            AES-256-GCM · envelope encryption
-          </div>
-          <h1 className="text-4xl font-semibold leading-tight sm:text-5xl" style={{ color: "var(--mist)" }}>
-            Encrypted file storage,
-            <br />
-            with access control that's actually enforced.
-          </h1>
-          <p className="mx-auto mt-5 max-w-lg text-base lg:mx-0" style={{ color: "var(--mist-faint)" }}>
-            Every file gets its own encryption key. Every admin action is
-            server-side gated by role, not hidden by a UI toggle. Try both
-            below — the difference is real, not cosmetic.
+
+        <Demo />
+
+        <section className="border-t border-line py-16 lg:py-20">
+          <h2 className="text-3xl font-semibold tracking-tight">What happens to a file</h2>
+          <ol className="mt-10 grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map(([title, body]) => (
+              <li key={title}>
+                <h3 className="text-lg font-semibold">{title}</h3>
+                <p className="mt-2 leading-relaxed text-ink-muted">{body}</p>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-10 max-w-2xl leading-relaxed text-ink-muted">
+            This is encryption at rest, not end to end: the server can open your files in order to send them to you.{" "}
+            <a href={source("SECURITY.md")} className="link">What it does and doesn't protect against</a>
           </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
-            <Link
-              to="/register"
-              className="focusable rounded-lg px-5 py-3 text-sm font-semibold transition-colors"
-              style={{ background: "var(--brass)", color: "var(--obsidian)" }}
-            >
-              Create an account
-            </Link>
-            <a
-              href="#demo"
-              className="focusable rounded-lg border px-5 py-3 text-sm font-medium transition-colors"
-              style={{ borderColor: "var(--steel-line)", color: "var(--mist)" }}
-            >
-              Try the live demo
-            </a>
-          </div>
-        </div>
-        <div className="relative flex-1">
-          <VaultHero />
-        </div>
-      </section>
+        </section>
 
-      {/* Feature grid */}
-      <section className="mx-auto max-w-6xl px-6 py-16">
-        <h2 className="text-center text-2xl font-semibold" style={{ color: "var(--mist)" }}>
-          What's actually enforced under the hood
-        </h2>
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f) => (
-            <Tilt key={f.title} strength={5}>
-              <div
-                className="h-full rounded-2xl border p-6"
-                style={{ borderColor: "var(--steel-line)", background: "var(--graphite)" }}
-              >
-                <div
-                  className="mb-4 grid h-10 w-10 place-items-center rounded-lg"
-                  style={{ background: "var(--steel)", color: "var(--brass-glow)" }}
-                >
-                  {f.icon}
+        <section className="border-t border-line py-16 lg:py-20">
+          <div className="grid gap-10 lg:grid-cols-[1fr_2fr] lg:gap-16">
+            <div>
+              <h2 className="text-3xl font-semibold tracking-tight">How it's built</h2>
+              <p className="mt-4 leading-relaxed text-ink-muted">
+                TypeScript, Express, PostgreSQL, Redis and React. Each decision links to the code behind it.
+              </p>
+              <ul className="mt-6 space-y-2">
+                <li><a href={source("docs/ARCHITECTURE.md")} className="link">Architecture notes</a></li>
+                <li><a href={API_DOCS} className="link">API documentation</a></li>
+                <li><a href={source("docs/RUNBOOK.md")} className="link">Runbook</a></li>
+              </ul>
+            </div>
+            <dl className="divide-y divide-line border-y border-line">
+              {DECISIONS.map(([title, body, path]) => (
+                <div key={title} className="grid gap-1 py-5 sm:grid-cols-[10rem_1fr] sm:gap-6">
+                  <dt className="font-semibold">{title}</dt>
+                  <dd className="leading-relaxed text-ink-muted">
+                    {body}{" "}
+                    <a href={source(path)} className="link whitespace-nowrap font-mono text-sm">{path.split("/").at(-1)}</a>
+                  </dd>
                 </div>
-                <h3 className="font-medium" style={{ color: "var(--mist)" }}>
-                  {f.title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--mist-faint)" }}>
-                  {f.body}
-                </p>
-              </div>
-            </Tilt>
-          ))}
-        </div>
-      </section>
+              ))}
+            </dl>
+          </div>
+        </section>
+      </main>
 
-      {/* RBAC demo */}
-      <section id="demo" className="mx-auto max-w-4xl px-6 py-16">
-        <h2 className="text-center text-2xl font-semibold" style={{ color: "var(--mist)" }}>
-          See RBAC in action — no signup needed
-        </h2>
-        <p className="mx-auto mt-3 max-w-md text-center text-sm" style={{ color: "var(--mist-faint)" }}>
-          Sign in as either account. Only the admin sees the "Admin" nav link
-          and can reach <code>/app/admin</code> — the regular account gets
-          redirected, and the API itself would 403 even with a forged link.
-        </p>
-        <div className="mt-8 grid gap-4 sm:grid-cols-2">
-          <DemoCard
-            role="Member"
-            email="demo@ciphervault.dev"
-            password="DemoPass123!"
-            description="Can upload, download, and manage only their own files. No admin nav link, no access to /app/admin."
-          />
-          <DemoCard
-            role="Admin"
-            email="admin@ciphervault.dev"
-            password="ChangeMe123!"
-            description="Everything a member can do, plus: view users and files, change roles, search the audit log — all server-enforced, and limited to demo accounts here."
-            highlight
-          />
-        </div>
-      </section>
-
-      <footer className="border-t px-6 py-8 text-center text-xs" style={{ borderColor: "var(--steel-line)", color: "var(--mist-faint)" }}>
-        Built with Node.js, TypeScript, PostgreSQL, and Docker.
+      <footer className="flex flex-wrap justify-between gap-x-8 gap-y-3 border-t border-line py-8 text-[15px] text-ink-muted">
+        <p>Designed and built by <a href="https://portfolio-site-chi-plum.vercel.app/" className="link">Pranita Panchal</a></p>
+        <a href="https://github.com/pranitap123" className="link">GitHub</a>
       </footer>
     </div>
   );
 }
 
-function DemoCard({
-  role,
-  email,
-  password,
-  description,
-  highlight,
-}: {
-  role: string;
-  email: string;
-  password: string;
-  description: string;
-  highlight?: boolean;
-}) {
-  return (
-    <div
-      className="rounded-2xl border p-6"
-      style={{
-        borderColor: highlight ? "var(--brass)" : "var(--steel-line)",
-        background: "var(--graphite)",
-      }}
-    >
-      <div className="flex items-center justify-between">
-        <span
-          className="rounded-full px-2.5 py-1 font-mono text-xs"
-          style={{
-            background: highlight ? "rgba(201,150,60,0.15)" : "var(--steel)",
-            color: highlight ? "var(--brass-glow)" : "var(--mist-faint)",
-          }}
-        >
-          {role}
-        </span>
-      </div>
-      <p className="mt-3 text-sm leading-relaxed" style={{ color: "var(--mist-faint)" }}>
-        {description}
-      </p>
-      <div className="mt-4 space-y-1 font-mono text-xs" style={{ color: "var(--mist)" }}>
-        <div>{email}</div>
-        <div style={{ color: "var(--mist-faint)" }}>{password}</div>
-      </div>
-      <Link
-        to="/login"
-        state={{ email, password }}
-        className="focusable mt-4 block rounded-lg px-4 py-2 text-center text-sm font-medium transition-colors"
-        style={{
-          background: highlight ? "var(--brass)" : "var(--steel)",
-          color: highlight ? "var(--obsidian)" : "var(--mist)",
-        }}
-      >
-        Sign in as {role.toLowerCase()}
-      </Link>
-    </div>
-  );
-}
+function Demo() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const [opening, setOpening] = useState<keyof typeof ACCOUNTS | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const slow = useSlow(opening !== null);
 
-function LockIcon() {
+  const open = async (role: keyof typeof ACCOUNTS) => {
+    setError(null);
+    setOpening(role);
+    const outcome = await login(ACCOUNTS[role].email, ACCOUNTS[role].password);
+    setOpening(null);
+    if ("user" in outcome) navigate("/app");
+    else setError("error" in outcome ? outcome.error : "The demo account isn't available right now.");
+  };
+
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <rect x="5" y="11" width="14" height="10" rx="2" />
-      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-    </svg>
-  );
-}
-function ShieldIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path d="M12 2 4 6v6c0 5 3.5 7.5 8 10 4.5-2.5 8-5 8-10V6l-8-4Z" />
-      <path d="M9.5 12.5 11.2 14 15 10" />
-    </svg>
-  );
-}
-function AlertIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <circle cx="12" cy="12" r="10" />
-      <line x1="12" y1="8" x2="12" y2="12" />
-      <line x1="12" y1="16" x2="12.01" y2="16" />
-    </svg>
-  );
-}
-function ListIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <line x1="8" y1="6" x2="21" y2="6" />
-      <line x1="8" y1="12" x2="21" y2="12" />
-      <line x1="8" y1="18" x2="21" y2="18" />
-      <line x1="3" y1="6" x2="3.01" y2="6" />
-      <line x1="3" y1="12" x2="3.01" y2="12" />
-      <line x1="3" y1="18" x2="3.01" y2="18" />
-    </svg>
-  );
-}
-function GaugeIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path d="M12 14 15 10" />
-      <path d="M3 20a9 9 0 1 1 18 0" />
-    </svg>
-  );
-}
-function BoxIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path d="M21 8v8a2 2 0 0 1-1 1.7l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.7l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8Z" />
-      <path d="M3.3 7 12 12l8.7-5M12 22V12" />
-    </svg>
+    <section id="demo" className="scroll-mt-6 py-16 lg:py-20">
+      <h2 className="text-3xl font-semibold tracking-tight">Try it from both sides</h2>
+      <p className="mt-4 max-w-2xl leading-relaxed text-ink-muted">
+        Two demo accounts, no sign-up. The server checks the role on every request, so opening an admin address as a
+        member gets you nowhere. Other visitors share these accounts, so don't upload anything private.
+      </p>
+      <div className="mt-8">
+        <table className="w-full text-left">
+          <thead>
+            <tr className="border-b border-line-strong">
+              <td className="w-[52%] sm:w-1/2" />
+              <th scope="col" className="py-3 font-semibold">Member</th>
+              <th scope="col" className="py-3 font-semibold">Admin</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ABILITIES.map(([ability, member, admin]) => (
+              <tr key={ability} className="border-b border-line">
+                <th scope="row" className="py-3 pr-4 font-normal">{ability}</th>
+                <td className={member ? "" : "text-ink-faint"}>{member ? "Yes" : "No"}</td>
+                <td className={admin ? "" : "text-ink-faint"}>{admin ? "Yes" : "No"}</td>
+              </tr>
+            ))}
+            <tr>
+              <td />
+              {(["member", "admin"] as const).map((role) => (
+                <td key={role} className="pr-2 pt-5">
+                  <Button aria-label={`Open as ${role}`} className="px-3 sm:px-4" onClick={() => open(role)} loading={opening === role} disabled={opening !== null}>
+                    <span><span className="hidden sm:inline">Open as </span><span className="capitalize sm:normal-case">{role}</span></span>
+                  </Button>
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div aria-live="polite" className="mt-4 text-[15px]">
+        {slow && <p className="text-ink-muted">The server is waking up. This can take up to a minute.</p>}
+        {error && <p className="text-danger">{error}</p>}
+      </div>
+    </section>
   );
 }
