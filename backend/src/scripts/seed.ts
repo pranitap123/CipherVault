@@ -3,8 +3,11 @@
 // data and stops visitors changing their credentials.
 //
 // Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD to create a real admin as well.
+import dotenv from "dotenv";
 import prisma from "../config/prisma.js";
 import { hashPassword } from "../auth/password.js";
+
+dotenv.config({ quiet: true });
 
 const DEMO_ACCOUNTS = [
     { email: "admin@ciphervault.dev", password: "ChangeMe123!", role: "ADMIN", name: "Demo Admin" },
