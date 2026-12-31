@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 const ORBIT_FILES = [
   { label: ".pdf", radius: 150, depth: 30, speed: 26, startDeg: 10 },
   { label: ".png", radius: 190, depth: -10, speed: 34, startDeg: 130 },
-  { label: ".zip", radius: 165, depth: 50, speed: 40, startDeg: 250 },
+  { label: ".jpg", radius: 165, depth: 50, speed: 40, startDeg: 250 },
 ];
 
 export function VaultHero() {

@@ -2,10 +2,13 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type SelectHTMLAttributes,
 } from "react";
 
 // --- Button ---
@@ -137,6 +140,79 @@ export function EmptyState({
       <h3 className="text-base font-semibold text-ink">{title}</h3>
       <p className="max-w-sm text-sm text-ink-muted">{body}</p>
       {action}
+    </div>
+  );
+}
+
+
+// --- Dialog ---
+/** Native <dialog>, which handles focus trapping, Escape and the backdrop. */
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClick={(e) => e.target === ref.current && onClose()}
+      className="w-full max-w-md rounded-xl border border-line bg-base-900 p-0 text-ink backdrop:bg-black/60"
+    >
+      <div className="p-6">
+        <h2 className="mb-4 text-lg font-semibold">{title}</h2>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+// --- Select ---
+export function Select({
+  label,
+  children,
+  ...rest
+}: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-sm font-medium text-ink-muted">{label}</span>
+      <select
+        className="focusable w-full rounded-lg border border-line bg-base-850 px-3 py-2 text-sm text-ink"
+        {...rest}
+      >
+        {children}
+      </select>
+    </label>
+  );
+}
+
+// --- A secret shown once ---
+export function CopyField({ label, value }: { label: string; value: string }) {
+  const { push } = useToast();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      push({ kind: "ok", text: "Copied." });
+    } catch {
+      push({ kind: "error", text: "Couldn't copy. Select the text and copy it yourself." });
+    }
+  };
+  return (
+    <div>
+      <span className="mb-1.5 block text-sm font-medium text-ink-muted">{label}</span>
+      <div className="flex gap-2">
+        <input
+          readOnly
+          aria-label={label}
+          value={value}
+          onFocus={(e) => e.target.select()}
+          className="focusable min-w-0 flex-1 rounded-lg border border-line bg-base-850 px-3 py-2 font-mono text-xs"
+        />
+        <Button variant="subtle" onClick={copy}>Copy</Button>
+      </div>
     </div>
   );
 }

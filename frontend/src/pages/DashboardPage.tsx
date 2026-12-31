@@ -26,10 +26,9 @@ export function DashboardPage() {
 
   const storagePercent = stats ? Math.min(100, (stats.usedBytes / stats.quotaBytes) * 100) : 0;
   const remainingBytes = stats ? stats.quotaBytes - stats.usedBytes : 0;
-  const lastUploadDate = files.length > 0 
-    ? files.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())[0]?.updatedAt 
-    : null;
-  const recentFiles = files.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).slice(0, 6);
+  const newestFirst = files.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const lastUploadDate = newestFirst[0]?.createdAt ?? null;
+  const recentFiles = newestFirst.slice(0, 6);
 
   return (
     <div className="space-y-10">
@@ -38,10 +37,10 @@ export function DashboardPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
           <div className="flex-1">
           <h1 className="text-4xl font-bold tracking-tight text-ink">
-  Welcome back, {user?.name?.split(" ")[0] ?? "User"}
+  Welcome back, {user?.name?.split(" ")[0] || "there"}
 </h1>
             <p className="mt-3 max-w-2xl text-base text-ink-muted leading-relaxed">
-              Your vault is protected with enterprise-grade AES-256 encryption. Manage, upload, and securely access your encrypted files from anywhere.
+              Your vault is protected with AES-256 encryption. Manage, upload, and securely access your encrypted files from anywhere.
             </p>
           </div>
           <div className="flex-shrink-0">
@@ -170,7 +169,7 @@ function StorageUsageCard({
   storagePercent,
   remainingBytes,
 }: {
-  stats: any;
+  stats: StorageStats | null;
   storagePercent: number;
   remainingBytes: number;
 }) {
@@ -252,8 +251,7 @@ function RecentFilesSection({ files }: { files: VaultFile[] }) {
 }
 
 function FileRow({ file }: { file: VaultFile }) {
-  const displayName = file.originalFilename ?? file.name;
-    
+  const displayName = file.originalFilename;
   return (
     <div className="group flex items-center justify-between px-5 py-4 transition-colors hover:bg-base-850/50">
       <div className="flex min-w-0 items-center gap-3">
@@ -270,11 +268,9 @@ function FileRow({ file }: { file: VaultFile }) {
         </div>
       </div>
       <div className="ml-4 flex flex-shrink-0 items-center gap-3">
-        {file.encrypted && (
-          <div className="text-ok" title="Encrypted at rest">
-            <LockCheckIcon />
-          </div>
-        )}
+        <div className="text-ok" title="Encrypted at rest">
+          <LockCheckIcon />
+        </div>
         <span className="text-xs font-medium text-ink-muted whitespace-nowrap">
           {fileKind(file.mimeType)}
         </span>
@@ -323,15 +319,15 @@ function SecurityPanel() {
   const items = [
     {
       title: "AES-256 Encryption",
-      description: "Military-grade encryption at rest",
+      description: "Authenticated, so tampering is detected",
     },
     {
-      title: "JWT Authentication",
-      description: "Secure stateless session tokens",
+      title: "Rotating Sessions",
+      description: "Short-lived tokens you can revoke per device",
     },
     {
-      title: "Secure File Storage",
-      description: "Encrypted storage with key derivation",
+      title: "Per-File Keys",
+      description: "Each file has its own key, wrapped by a master key",
     },
     {
       title: "Ownership Validation",
@@ -369,7 +365,7 @@ function EmptyState() {
       </div>
       <h3 className="text-sm font-semibold text-ink">No files uploaded yet</h3>
       <p className="mt-2 text-sm text-ink-muted">
-        Start by uploading your first file. All files are encrypted end-to-end and stored securely.
+        Start by uploading your first file. All files are encrypted before they are stored.
       </p>
       <Link
         to="/app/files"

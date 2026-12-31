@@ -1,6 +1,5 @@
-// Domain types for SecureVault. These mirror what the backend will return.
-// Keep this file as the single source of truth for API shapes so that when the
-// real backend replaces the mock layer, only src/api/* changes — not the UI.
+// Shapes returned by the CipherVault API. The authoritative definition is the
+// OpenAPI document the backend serves at /openapi.json.
 
 export type Role = "USER" | "ADMIN";
 
@@ -10,29 +9,35 @@ export interface User {
   name: string;
   role: Role;
   emailVerified: boolean;
+  mfaEnabled: boolean;
+  isDemo: boolean;
   createdAt: string; // ISO
 }
-
-export type FileStatus = "ready" | "uploading" | "encrypting" | "error";
 
 export interface VaultFile {
   id: string;
   ownerId: string;
-  name: string; // DEPRECATED: use originalFilename for display. name kept for backward compatibility.
-  originalFilename: string; // The user-facing filename to display everywhere in the UI
+  folderId: string | null;
+  originalFilename: string;
   mimeType: string;
   sizeBytes: number;
-  status: FileStatus;
-  encrypted: boolean; // encrypted at rest server-side
   favorite: boolean;
+  deletedAt: string | null;
   createdAt: string; // ISO
   updatedAt: string; // ISO
+}
+
+export interface Folder {
+  id: string;
+  name: string;
+  parentId: string | null;
 }
 
 export interface StorageStats {
   usedBytes: number;
   quotaBytes: number;
   fileCount: number;
+  trashedCount: number;
 }
 
 // A tagged result type so the UI can handle failure without try/catch everywhere.
@@ -46,14 +51,76 @@ export interface ApiError {
   status: number;
 }
 
-export interface AuthTokens {
-  accessToken: string;
-  // refreshToken lives in an httpOnly cookie in the real backend; not exposed here.
+/** Signing in either succeeds or asks for a second factor. */
+export type LoginResult = { user: User } | { mfaToken: string };
+
+export interface DeviceSession {
+  id: string;
+  userAgent: string | null;
+  ip: string | null;
+  createdAt: string;
+  lastUsedAt: string;
+  current: boolean;
 }
 
-export interface Session {
-  user: User;
-  tokens: AuthTokens;
+export type TokenScope = "files:read" | "files:write";
+
+export interface AccessToken {
+  id: string;
+  name: string;
+  hint: string;
+  scopes: TokenScope[];
+  expiresAt: string;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+export interface ShareOptions {
+  expiresInHours: number;
+  password?: string;
+  maxDownloads?: number;
+}
+
+export interface ShareLink {
+  id: string;
+  fileId: string;
+  originalFilename: string;
+  hasPassword: boolean;
+  expiresAt: string;
+  maxDownloads: number | null;
+  downloadCount: number;
+}
+
+export type SharedFileInfo =
+  | { requiresPassword: true; expiresAt: string }
+  | {
+      requiresPassword: false;
+      expiresAt: string;
+      originalFilename: string;
+      mimeType: string;
+      sizeBytes: string;
+    };
+
+export interface AuditLog {
+  id: string;
+  action: string;
+  resource: string | null;
+  userEmail: string | null;
+  ip: string | null;
+  createdAt: string;
+}
+
+export interface AuditFilter {
+  action?: string;
+  userId?: string;
+  from?: string;
+  to?: string;
+  cursor?: string;
+}
+
+export interface AuditPage {
+  logs: AuditLog[];
+  nextCursor: string | null;
 }
 
 // --- admin (only meaningful when the caller's own role is "ADMIN") ---
@@ -64,12 +131,4 @@ export interface AdminUser {
   createdAt: string;
 }
 
-export interface AdminFile {
-  id: string;
-  ownerId: string;
-  originalFilename: string;
-  mimeType: string;
-  sizeBytes: number;
-  createdAt: string;
-  updatedAt: string;
-}
+export type AdminFile = VaultFile;

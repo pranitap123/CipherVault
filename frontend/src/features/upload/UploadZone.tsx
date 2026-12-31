@@ -12,7 +12,12 @@ type QueueItem = {
   error?: string;
 };
 
-export function UploadZone({ onUploaded }: { onUploaded: (f: VaultFile) => void }) {
+const ACCEPT = "application/pdf,image/png,image/jpeg";
+
+export function UploadZone({ folderId, onUploaded }: {
+  folderId: string | null;
+  onUploaded: (f: VaultFile) => void;
+}) {
   const [dragOver, setDragOver] = useState(false);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -22,7 +27,7 @@ export function UploadZone({ onUploaded }: { onUploaded: (f: VaultFile) => void 
 
   const runUpload = async (item: QueueItem) => {
     patch(item.id, { state: "uploading", progress: 0, error: undefined });
-    const res = await api.uploadFile(item.file, (frac) =>
+    const res = await api.uploadFile(item.file, folderId, (frac) =>
       patch(item.id, { progress: frac })
     );
     if (res.ok) {
@@ -34,7 +39,7 @@ export function UploadZone({ onUploaded }: { onUploaded: (f: VaultFile) => void 
     }
   };
 
-  const enqueue = (files: FileList | File[]) => {
+  const enqueue = async (files: FileList | File[]) => {
     const items: QueueItem[] = Array.from(files).map((file) => ({
       id: Math.random().toString(36).slice(2),
       file,
@@ -42,13 +47,14 @@ export function UploadZone({ onUploaded }: { onUploaded: (f: VaultFile) => void 
       state: "queued",
     }));
     setQueue((q) => [...items, ...q]);
-    items.forEach(runUpload);
+    // One at a time: each file is encrypted in the server's memory.
+    for (const item of items) await runUpload(item);
   };
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragOver(false);
-    if (e.dataTransfer.files.length) enqueue(e.dataTransfer.files);
+    if (e.dataTransfer.files.length) void enqueue(e.dataTransfer.files);
   };
 
   return (
@@ -72,13 +78,18 @@ export function UploadZone({ onUploaded }: { onUploaded: (f: VaultFile) => void 
           </svg>
         </div>
         <p className="text-sm font-medium text-ink">Drop files to upload</p>
-        <p className="text-xs text-ink-faint">or click to browse · encrypted on arrival</p>
+        <p className="text-xs text-ink-faint">or click to browse · PDF, PNG or JPEG up to 5 MB · encrypted on arrival</p>
         <input
           ref={inputRef}
           type="file"
           multiple
+          accept={ACCEPT}
           className="hidden"
-          onChange={(e) => e.target.files && enqueue(e.target.files)}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => {
+            if (e.target.files) void enqueue(Array.from(e.target.files));
+            e.target.value = ""; // so the same file can be picked again
+          }}
         />
       </div>
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../context/AuthContext";
 import { Spinner, useToast } from "../components/ui";
@@ -6,6 +6,7 @@ import { AccessCore } from "../features/admin/AccessCore";
 import { VaultDrawer } from "../features/admin/VaultDrawer";
 import { UsersPanel } from "../features/admin/UsersPanel";
 import { FilesPanel } from "../features/admin/FilesPanel";
+import { AuditPanel } from "../features/audit/AuditPanel";
 import type { AdminFile, AdminUser } from "../types";
 
 export function AdminPage() {
@@ -15,9 +16,7 @@ export function AdminPage() {
   const [files, setFiles] = useState<AdminFile[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
-    setLoading(true);
-
+  const load = useCallback(async () => {
     const [usersRes, filesRes] = await Promise.all([
       api.listAllUsers(),
       api.listAllFiles(),
@@ -36,11 +35,11 @@ export function AdminPage() {
 
     setUsers(usersRes.data);
     setFiles(filesRes.data);
-  };
+  }, [push]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const adminCount = useMemo(
     () => users.filter((u) => u.role === "ADMIN").length,
@@ -63,6 +62,8 @@ export function AdminPage() {
   };
 
   const handleDeleteFile = async (fileId: string) => {
+    // Admin deletes skip the owner's trash.
+    if (!window.confirm("Permanently delete this file? This can't be undone.")) return;
     const previous = files;
     setFiles((prev) => prev.filter((f) => f.id !== fileId));
 
@@ -100,7 +101,7 @@ export function AdminPage() {
       <AccessCore
         adminCount={adminCount}
         userCount={users.length - adminCount}
-        viewerRole={(user?.role as "USER" | "ADMIN") ?? "USER"}
+        viewerRole={user?.role ?? "USER"}
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -116,6 +117,11 @@ export function AdminPage() {
           <FilesPanel files={files} onDelete={handleDeleteFile} />
         </VaultDrawer>
       </div>
+
+      <section className="card p-6">
+        <h2 className="mb-4 font-medium">Audit log</h2>
+        <AuditPanel load={api.auditLogs} users={users} />
+      </section>
     </div>
   );
 }

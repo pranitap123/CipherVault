@@ -20,7 +20,7 @@ export function UsersPanel({
   }
 
   return (
-    <ul className="divide-y" style={{ borderColor: "var(--steel-line)" }}>
+    <ul className="divide-y divide-line">
       {users.map((u) => {
         const isSelf = u.id === currentUserId;
         return (

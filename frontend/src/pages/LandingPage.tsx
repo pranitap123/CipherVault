@@ -21,17 +21,17 @@ const FEATURES = [
   },
   {
     title: "Audit logging",
-    body: "Every upload, download, delete, and admin action — including role changes — is written to an append-only audit log tied to the acting user.",
+    body: "Every upload, download, delete, and admin action — including role changes — is written to an audit log you can search by date, action and user.",
     icon: <ListIcon />,
   },
   {
     title: "Rate limiting",
-    body: "Global and auth-specific limits via express-rate-limit, tuned tighter on login/register to blunt brute-force attempts.",
+    body: "Global and auth-specific limits plus tighter ones on sign-in, counted both per IP and per account, so spreading guesses across addresses does not help.",
     icon: <GaugeIcon />,
   },
   {
     title: "Docker & tested",
-    body: "Multi-stage Docker builds, health-gated startup order in compose, and a Vitest suite that proves the RBAC gate actually rejects the wrong role.",
+    body: "Multi-stage Docker builds, health-gated startup order in compose, and an integration suite that runs against real PostgreSQL and Redis.",
     icon: <BoxIcon />,
   },
 ];
@@ -166,7 +166,7 @@ export function LandingPage() {
             role="Admin"
             email="admin@ciphervault.dev"
             password="ChangeMe123!"
-            description="Everything a member can do, plus: view every user's files, change any user's role, delete any file — all server-enforced."
+            description="Everything a member can do, plus: view users and files, change roles, search the audit log — all server-enforced, and limited to demo accounts here."
             highlight
           />
         </div>
@@ -219,7 +219,8 @@ function DemoCard({
         <div style={{ color: "var(--mist-faint)" }}>{password}</div>
       </div>
       <Link
-        to={`/login?email=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`}
+        to="/login"
+        state={{ email, password }}
         className="focusable mt-4 block rounded-lg px-4 py-2 text-center text-sm font-medium transition-colors"
         style={{
           background: highlight ? "var(--brass)" : "var(--steel)",

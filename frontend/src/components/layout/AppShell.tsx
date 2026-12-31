@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { Button } from "../ui";
+import { Button, useToast } from "../ui";
+import { VerifyEmailBanner } from "../../features/auth/VerifyEmailBanner";
 
 const nav = [
   { to: "/app", label: "Dashboard", exact: true, icon: GridIcon },
@@ -11,6 +12,7 @@ const nav = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
+  const { push } = useToast();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 
@@ -19,7 +21,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       ? [...nav, { to: "/app/admin", label: "Admin", icon: ShieldIcon }]
       : nav;
 
-  const initials = (user?.name || "U")
+  const initials = (user?.name || user?.email || "U")
     .split(" ")
     .map((s) => s[0])
     .slice(0, 2)
@@ -92,15 +94,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Button
               variant="ghost"
               onClick={async () => {
-                await logout();
-                navigate("/login");
+                const error = await logout();
+                if (error) push({ kind: "error", text: error });
+                else navigate("/login");
               }}
             >
               Sign out
             </Button>
           </div>
         </header>
-        <main className="mx-auto max-w-6xl px-4 py-8 lg:px-8">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 py-8 lg:px-8">
+          <VerifyEmailBanner />
+          {children}
+        </main>
       </div>
     </div>
   );

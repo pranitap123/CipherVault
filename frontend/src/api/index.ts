@@ -1,4 +1,5 @@
 import { httpClient } from "./httpClient";
-import type { SecureVaultApi } from "./client";
+import type { CipherVaultApi } from "./client";
 
-export const api: SecureVaultApi = httpClient;
+export const api: CipherVaultApi = httpClient;
+export { onSessionLost } from "./session";

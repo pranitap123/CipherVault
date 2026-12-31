@@ -1,148 +1,191 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
-import type { VaultFile } from "../types";
+import type { Folder, VaultFile } from "../types";
 import { formatBytes, formatDate, fileKind } from "../lib/format";
+import { saveBlob } from "../lib/saveBlob";
+import { FolderBar } from "../features/files/FolderBar";
+import { ShareDialog } from "../features/files/ShareDialog";
 import { UploadZone } from "../features/upload/UploadZone";
-import { Button, EmptyState, Spinner, useToast } from "../components/ui";
+import { Button, EmptyState, Select, Spinner, useToast } from "../components/ui";
 import { Tilt } from "../components/ui/Tilt";
 
 type View = "grid" | "list";
+type Section = "files" | "favorites" | "trash";
 
 export function FilesPage() {
   const { push } = useToast();
   const [files, setFiles] = useState<VaultFile[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [section, setSection] = useState<Section>("files");
+  const [folderId, setFolderId] = useState<string | null>(null);
   const [view, setView] = useState<View>("grid");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [active, setActive] = useState<VaultFile | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<VaultFile | null>(null);
 
-  const load = async () => {
-    setLoading(true);
-  
-    const res = await api.listFiles();
-  
+  const trashed = section === "trash";
+
+  const load = useCallback(async () => {
+    const [filesRes, foldersRes] = await Promise.all([api.listFiles({ trashed }), api.listFolders()]);
+    if (filesRes.ok) setFiles(filesRes.data);
+    else push({ kind: "error", text: filesRes.error.message });
+    if (foldersRes.ok) setFolders(foldersRes.data);
     setLoading(false);
-  
-    if (res.ok === false) {
-      push({
-        kind: "error",
-        text: res.error.message,
-      });
-      return;
+  }, [trashed, push]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const searching = search.trim() !== "";
+  const visible = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return files.filter((f) => {
+      if (section === "favorites" && !f.favorite) return false;
+      if (query) return f.originalFilename.toLowerCase().includes(query);
+      // Searching, favorites and the trash all look across every folder.
+      return section !== "files" || f.folderId === folderId;
+    });
+  }, [files, search, section, folderId]);
+
+  const active = files.find((f) => f.id === activeId) ?? null;
+
+  const show = (next: Section) => {
+    if ((next === "trash") !== trashed) {
+      setLoading(true);
+      setFiles([]);
     }
-    
-    setFiles(res.data);
-  
-    setFiles(res.data);
+    setSection(next);
+    setSelected(new Set());
+    setActiveId(null);
   };
 
-  useEffect(() => { void load(); }, []);
-
-  const visible = useMemo(() => {
-    let out = files;
-    if (favoritesOnly) out = out.filter((f) => f.favorite);
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      // Search both originalFilename and name for backward compatibility
-      out = out.filter((f) => {
-        const displayName = f.originalFilename ?? f.name;   
-             return displayName.toLowerCase().includes(q);
-      });
-    }
-    return out;
-  }, [files, search, favoritesOnly]);
-
   const toggleSelect = (id: string) =>
-    setSelected((s) => {
-      const next = new Set(s);
-      next.has(id) ? next.delete(id) : next.add(id);
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
       return next;
     });
 
-  const onUploaded = (f: VaultFile) => setFiles((prev) => [f, ...prev]);
-
-  const remove = async (ids: string[]) => {
+  /** Runs an action on each file, keeping whatever succeeded if one fails. */
+  const forEachFile = async (
+    ids: string[],
+    action: (id: string) => ReturnType<typeof api.deleteFile>,
+    done: (count: number) => string
+  ) => {
+    const succeeded = new Set<string>();
     for (const id of ids) {
-      const res = await api.deleteFile(id);
-    
+      const res = await action(id);
       if (!res.ok) {
-        push({
-          kind: "error",
-          text: "Failed to delete file",
-        });
-        return;
+        push({ kind: "error", text: res.error.message });
+        break;
       }
+      succeeded.add(id);
     }
-    setFiles((prev) => prev.filter((f) => !ids.includes(f.id)));
-    setSelected(new Set());
-    if (active && ids.includes(active.id)) setActive(null);
-    push({ kind: "ok", text: `Deleted ${ids.length} file${ids.length > 1 ? "s" : ""}.` });
+    if (succeeded.size === 0) return;
+    setFiles((prev) => prev.filter((f) => !succeeded.has(f.id)));
+    setSelected((prev) => new Set([...prev].filter((id) => !succeeded.has(id))));
+    push({ kind: "ok", text: done(succeeded.size) });
   };
 
-  const favorite = async (id: string) => {
-    const res = await api.toggleFavorite(id);
+  const plural = (count: number) => `${count} file${count > 1 ? "s" : ""}`;
+  const remove = (ids: string[]) => {
+    if (trashed && !window.confirm(`Permanently delete ${plural(ids.length)}? This can't be undone.`)) return;
+    void forEachFile(ids, api.deleteFile, (n) => (trashed ? `Permanently deleted ${plural(n)}.` : `Moved ${plural(n)} to trash.`));
+  };
+  const restore = (ids: string[]) => void forEachFile(ids, api.restoreFile, (n) => `Restored ${plural(n)}.`);
+
+  const emptyTrash = async () => {
+    if (!window.confirm("Permanently delete everything in the trash? This can't be undone.")) return;
+    const res = await api.emptyTrash();
     if (res.ok) {
-      setFiles((prev) => prev.map((f) => (f.id === id ? res.data : f)));
-      if (active?.id === id) setActive(res.data);
-    }
+      setFiles([]);
+      setSelected(new Set());
+      push({ kind: "ok", text: "Trash emptied." });
+    } else push({ kind: "error", text: res.error.message });
   };
 
-  const download = async (id: string, filename: string) => {
-    const res = await api.getDownloadUrl(id);
-  
-    if (!res.ok) {
-      push({
-        kind: "error",
-        text: "Download failed",
-      });
-      return;
-    }
-  
-    const link = document.createElement("a");
-    link.href = res.data;
-    link.download = filename;
-  
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  
-    window.URL.revokeObjectURL(res.data);
+  const update = async (id: string, patch: Parameters<typeof api.updateFile>[1]) => {
+    const res = await api.updateFile(id, patch);
+    if (res.ok) setFiles((prev) => prev.map((f) => (f.id === id ? res.data : f)));
+    else push({ kind: "error", text: res.error.message });
   };
+  const toggleFavorite = (file: VaultFile) => void update(file.id, { favorite: !file.favorite });
+
+  const download = async (file: VaultFile) => {
+    const res = await api.downloadFile(file.id);
+    if (res.ok) saveBlob(res.data, file.originalFilename);
+    else push({ kind: "error", text: res.error.message });
+  };
+
+  const emptyMessage = searching
+    ? { title: "No matching files", body: "Try a different search." }
+    : {
+        files: folderId
+          ? { title: "This folder is empty", body: "Drop a file above to add it here." }
+          : { title: "Nothing here yet", body: "Drop a file above to store it encrypted." },
+        favorites: { title: "No favorites", body: "Star a file to find it here." },
+        trash: { title: "The trash is empty", body: "Deleted files stay here for 30 days." },
+      }[section];
+
   return (
     <div className="flex gap-6">
       <div className="min-w-0 flex-1">
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">Files</h1>
+          <div className="flex gap-1" role="group" aria-label="Section">
+            {(["files", "favorites", "trash"] as const).map((s) => (
+              <button
+                key={s}
+                aria-pressed={section === s}
+                onClick={() => show(s)}
+                className={`focusable rounded-lg px-3 py-1.5 text-sm capitalize ${
+                  section === s ? "bg-accent-soft text-accent" : "text-ink-muted hover:bg-base-800"
+                }`}
+              >
+                {s === "files" ? "All files" : s}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <UploadZone onUploaded={onUploaded} />
+        {section === "files" && (
+          <>
+            <UploadZone folderId={folderId} onUploaded={(f) => setFiles((prev) => [f, ...prev])} />
+            <FolderBar
+              folders={folders}
+              current={folderId}
+              onOpen={(id) => { setFolderId(id); setSelected(new Set()); setActiveId(null); }}
+              onChanged={load}
+            />
+          </>
+        )}
 
         {/* Toolbar */}
         <div className="mt-6 flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative min-w-[200px] flex-1">
             <SearchIcon />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search files"
+              aria-label="Search files"
               className="focusable w-full rounded-lg border border-line bg-base-850 py-2 pl-9 pr-3 text-sm placeholder:text-ink-faint"
             />
           </div>
-          <Button variant={favoritesOnly ? "primary" : "subtle"} onClick={() => setFavoritesOnly((v) => !v)}>
-            Favorites
-          </Button>
+          {trashed && files.length > 0 && <Button variant="danger" onClick={emptyTrash}>Empty trash</Button>}
           <div className="flex overflow-hidden rounded-lg border border-line">
             <button
               className={`focusable px-3 py-2 ${view === "grid" ? "bg-base-700 text-ink" : "text-ink-muted hover:bg-base-800"}`}
               onClick={() => setView("grid")}
               aria-label="Grid view"
+              aria-pressed={view === "grid"}
             ><GridIcon /></button>
             <button
               className={`focusable px-3 py-2 ${view === "list" ? "bg-base-700 text-ink" : "text-ink-muted hover:bg-base-800"}`}
               onClick={() => setView("list")}
               aria-label="List view"
+              aria-pressed={view === "list"}
             ><ListIcon /></button>
           </div>
         </div>
@@ -153,7 +196,8 @@ export function FilesPage() {
             <span>{selected.size} selected</span>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
-              <Button variant="danger" onClick={() => remove(Array.from(selected))}>Delete</Button>
+              {trashed && <Button variant="subtle" onClick={() => restore([...selected])}>Restore</Button>}
+              <Button variant="danger" onClick={() => remove([...selected])}>Delete</Button>
             </div>
           </div>
         )}
@@ -163,25 +207,18 @@ export function FilesPage() {
           {loading ? (
             <div className="flex justify-center py-16 text-ink-muted"><Spinner /></div>
           ) : visible.length === 0 ? (
-            <EmptyState
-              title={search || favoritesOnly ? "No matching files" : "Your vault is empty"}
-              body={
-                search || favoritesOnly
-                  ? "Try a different search, or clear your filters."
-                  : "Drop a file above to store it encrypted. Only you can read it back."
-              }
-            />
+            <EmptyState {...emptyMessage} />
           ) : view === "grid" ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {visible.map((f) => (
                 <Tilt key={f.id} strength={5}>
-                <FileCard
-                  file={f}
-                  selected={selected.has(f.id)}
-                  onSelect={() => toggleSelect(f.id)}
-                  onOpen={() => setActive(f)}
-                  onFavorite={() => favorite(f.id)}
-                />
+                  <FileCard
+                    file={f}
+                    selected={selected.has(f.id)}
+                    onSelect={() => toggleSelect(f.id)}
+                    onOpen={() => setActiveId(f.id)}
+                    onFavorite={trashed ? undefined : () => toggleFavorite(f)}
+                  />
                 </Tilt>
               ))}
             </div>
@@ -190,57 +227,67 @@ export function FilesPage() {
               files={visible}
               selected={selected}
               onToggle={toggleSelect}
-              onOpen={setActive}
-              onFavorite={favorite}
+              onOpen={(f) => setActiveId(f.id)}
+              onFavorite={trashed ? undefined : toggleFavorite}
             />
           )}
         </div>
       </div>
 
-      {/* Metadata panel */}
       {active && (
-        <MetadataPanel
+        <DetailsPanel
           file={active}
-          onClose={() => setActive(null)}
-          onFavorite={() => favorite(active.id)}
-          onDownload={() => download(active.id, active.originalFilename || active.name)}
+          folders={folders}
+          onClose={() => setActiveId(null)}
+          onFavorite={() => toggleFavorite(active)}
+          onDownload={() => download(active)}
+          onShare={() => setSharing(active)}
+          onRename={() => {
+            const name = window.prompt("New name", active.originalFilename)?.trim();
+            if (name && name !== active.originalFilename) void update(active.id, { originalFilename: name });
+          }}
+          onMove={(id) => void update(active.id, { folderId: id })}
+          onRestore={() => restore([active.id])}
           onDelete={() => remove([active.id])}
         />
       )}
+      {sharing && <ShareDialog file={sharing} onClose={() => setSharing(null)} />}
     </div>
   );
 }
 
 function FileCard({ file, selected, onSelect, onOpen, onFavorite }: {
-  file: VaultFile; selected: boolean; onSelect: () => void; onOpen: () => void; onFavorite: () => void;
+  file: VaultFile; selected: boolean; onSelect: () => void; onOpen: () => void; onFavorite?: () => void;
 }) {
-  const displayName = file.originalFilename ?? file.name;  
+  const displayName = file.originalFilename;
   return (
     <div className={`card group relative p-4 transition-colors hover:border-base-600 ${selected ? "ring-2 ring-accent" : ""}`}>
       <input
         type="checkbox"
         checked={selected}
         onChange={onSelect}
-        className="absolute left-3 top-3 h-4 w-4 accent-accent opacity-0 transition-opacity group-hover:opacity-100 checked:opacity-100"
+        className="absolute left-3 top-3 h-4 w-4 accent-accent opacity-0 transition-opacity group-hover:opacity-100 checked:opacity-100 focus-visible:opacity-100"
         aria-label={`Select ${displayName}`}
       />
-      <button onClick={onFavorite} className="focusable absolute right-3 top-3 text-ink-faint hover:text-warn" aria-label="Toggle favorite">
-        <StarIcon filled={file.favorite} />
-      </button>
+      {onFavorite && (
+        <button onClick={onFavorite} className="focusable absolute right-3 top-3 text-ink-faint hover:text-warn" aria-label={`Favorite ${displayName}`} aria-pressed={file.favorite}>
+          <StarIcon filled={file.favorite} />
+        </button>
+      )}
       <button onClick={onOpen} className="focusable mt-3 flex w-full flex-col items-center gap-3 text-center">
         <FileGlyph mime={file.mimeType} />
         <span className="line-clamp-2 break-all text-sm text-ink">{displayName}</span>
       </button>
       <div className="mt-3 flex items-center justify-between text-xs text-ink-faint">
         <span>{formatBytes(file.sizeBytes)}</span>
-        {file.encrypted && <LockBadge />}
+        <LockBadge />
       </div>
     </div>
   );
 }
 
 function FileTable({ files, selected, onToggle, onOpen, onFavorite }: {
-  files: VaultFile[]; selected: Set<string>; onToggle: (id: string) => void; onOpen: (f: VaultFile) => void; onFavorite: (id: string) => void;
+  files: VaultFile[]; selected: Set<string>; onToggle: (id: string) => void; onOpen: (f: VaultFile) => void; onFavorite?: (f: VaultFile) => void;
 }) {
   return (
     <div className="card overflow-hidden">
@@ -257,7 +304,7 @@ function FileTable({ files, selected, onToggle, onOpen, onFavorite }: {
         </thead>
         <tbody>
           {files.map((f) => {
-            const displayName = f.originalFilename ?? f.name;
+            const displayName = f.originalFilename;
             return (
               <tr key={f.id} className="border-b border-line/60 last:border-0 hover:bg-base-850/60">
                 <td className="px-4 py-3">
@@ -273,9 +320,11 @@ function FileTable({ files, selected, onToggle, onOpen, onFavorite }: {
                 <td className="hidden px-4 py-3 text-ink-muted md:table-cell">{formatBytes(f.sizeBytes)}</td>
                 <td className="hidden px-4 py-3 text-ink-muted lg:table-cell">{formatDate(f.updatedAt)}</td>
                 <td className="px-4 py-3">
-                  <button onClick={() => onFavorite(f.id)} className="focusable text-ink-faint hover:text-warn" aria-label="Toggle favorite">
-                    <StarIcon filled={f.favorite} />
-                  </button>
+                  {onFavorite && (
+                    <button onClick={() => onFavorite(f)} className="focusable text-ink-faint hover:text-warn" aria-label={`Favorite ${displayName}`} aria-pressed={f.favorite}>
+                      <StarIcon filled={f.favorite} />
+                    </button>
+                  )}
                 </td>
               </tr>
             );
@@ -286,45 +335,59 @@ function FileTable({ files, selected, onToggle, onOpen, onFavorite }: {
   );
 }
 
-function MetadataPanel({ file, onClose, onFavorite, onDownload, onDelete }: {
-  file: VaultFile; onClose: () => void; onFavorite: () => void; onDownload: () => void; onDelete: () => void;
+function DetailsPanel({ file, folders, onClose, onFavorite, onDownload, onShare, onRename, onMove, onRestore, onDelete }: {
+  file: VaultFile;
+  folders: Folder[];
+  onClose: () => void;
+  onFavorite: () => void;
+  onDownload: () => void;
+  onShare: () => void;
+  onRename: () => void;
+  onMove: (folderId: string | null) => void;
+  onRestore: () => void;
+  onDelete: () => void;
 }) {
-const displayName = file.originalFilename ?? file.name;  
-const isImage = file.mimeType.startsWith("image/");
   return (
-    <aside className="hidden w-72 shrink-0 xl:block">
-      <div className="card sticky top-24 p-5">
+    // A bottom sheet on small screens, a side column on wide ones.
+    <aside className="fixed inset-x-0 bottom-0 z-30 max-h-[80vh] overflow-y-auto xl:static xl:max-h-none xl:w-72 xl:shrink-0 xl:overflow-visible">
+      <div className="card p-5 xl:sticky xl:top-24">
         <div className="mb-4 flex items-start justify-between">
           <h2 className="text-sm font-semibold text-ink">Details</h2>
           <button onClick={onClose} className="focusable text-ink-faint hover:text-ink" aria-label="Close details">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 6 12 12M18 6 6 18"/></svg>
           </button>
         </div>
-        <div className="mb-4 grid place-items-center rounded-lg bg-base-850 py-8">
-          {isImage ? (
-            <div className="text-center text-xs text-ink-faint">
-              <FileGlyph mime={file.mimeType} />
-              <p className="mt-2">Preview available after download</p>
-            </div>
-          ) : (
-            <FileGlyph mime={file.mimeType} />
-          )}
+        <div className="mb-4 hidden place-items-center rounded-lg bg-base-850 py-8 xl:grid">
+          <FileGlyph mime={file.mimeType} />
         </div>
-        <p className="break-all text-sm font-medium text-ink">{displayName}</p>
+        <p className="break-all text-sm font-medium text-ink">{file.originalFilename}</p>
         <dl className="mt-4 space-y-2 text-xs">
           <Row k="Type" v={fileKind(file.mimeType)} />
           <Row k="Size" v={formatBytes(file.sizeBytes)} />
-          <Row k="Encrypted" v={file.encrypted ? "AES-256 at rest" : "No"} />
+          <Row k="Encrypted" v="AES-256 at rest" />
           <Row k="Added" v={formatDate(file.createdAt)} />
-          <Row k="Modified" v={formatDate(file.updatedAt)} />
+          {file.deletedAt && <Row k="Deleted" v={formatDate(file.deletedAt)} />}
         </dl>
-        <div className="mt-5 flex flex-col gap-2">
-          <Button onClick={onDownload}>Download</Button>
-          <Button variant="subtle" onClick={onFavorite}>
-            {file.favorite ? "Remove favorite" : "Add to favorites"}
-          </Button>
-          <Button variant="ghost" onClick={onDelete}>Delete</Button>
-        </div>
+        {file.deletedAt ? (
+          <div className="mt-5 flex flex-col gap-2">
+            <Button onClick={onRestore}>Restore</Button>
+            <Button variant="danger" onClick={onDelete}>Delete permanently</Button>
+          </div>
+        ) : (
+          <div className="mt-5 flex flex-col gap-2">
+            <Select label="Folder" value={file.folderId ?? ""} onChange={(e) => onMove(e.target.value || null)}>
+              <option value="">No folder</option>
+              {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </Select>
+            <Button onClick={onDownload}>Download</Button>
+            <Button variant="subtle" onClick={onShare}>Share…</Button>
+            <Button variant="subtle" onClick={onRename}>Rename…</Button>
+            <Button variant="subtle" onClick={onFavorite}>
+              {file.favorite ? "Remove favorite" : "Add to favorites"}
+            </Button>
+            <Button variant="ghost" onClick={onDelete}>Move to trash</Button>
+          </div>
+        )}
       </div>
     </aside>
   );
