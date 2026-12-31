@@ -4,7 +4,7 @@
 
 CipherVault is an encrypted file storage platform with role-based access control, two-factor authentication, expiring share links and a searchable audit trail. It is built with TypeScript, Node.js, PostgreSQL, Redis and React.
 
-**Live Demo:** https://cipher-vault-ipz3224bk-pranita-panchal.vercel.app
+**Live Demo:** https://cipher-vault-smoky.vercel.app/
 
 ---
 
