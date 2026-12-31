@@ -3,7 +3,8 @@ dist
 uploads
 notes
 docs
-tests
 .env
 .env.*
 npm-debug.log
+tests
+coverage
