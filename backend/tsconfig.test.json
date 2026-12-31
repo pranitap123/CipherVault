@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023"]
+  },
+  "include": ["src/**/*", "tests/**/*", "*.config.ts", "*.config.mts"]
+}

@@ -1,108 +1,28 @@
 import { Router } from "express";
-import { register, login } from "./authController.js";
+import { authenticate } from "../middlewares/authenticate.js";
+import { requireTrustedOrigin } from "../middlewares/originGuard.js";
+import { authRateLimiter, signupRateLimiter, targetRateLimiter } from "../middlewares/rateLimiter.js";
 import { validate } from "../middlewares/validation.js";
-import { registerSchema, loginSchema } from "./auth.validation.js";
-import { authRateLimiter } from "../middlewares/rateLimiter.js";
+import * as schemas from "./auth.validation.js";
+import * as controller from "./authController.js";
+import { verifyMfaChallenge } from "./jwt.js";
 
 const router = Router();
 
-/**
- * @openapi
- * /auth/register:
- *   post:
- *     tags:
- *       - Authentication
- *     summary: Register a new user
- *     description: Creates a new SecureVault account.
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - email
- *               - password
- *             properties:
- *               email:
- *                 type: string
- *                 format: email
- *                 example: john@example.com
- *               password:
- *                 type: string
- *                 example: Password123!
- *     responses:
- *       201:
- *         description: User registered successfully
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/AuthResponse'
- *       400:
- *         description: Validation failed
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ErrorResponse'
- *       409:
- *         description: Email already exists
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ErrorResponse'
- */
-router.post("/register",  
- authRateLimiter,
- validate(registerSchema), 
- register);
-/**
- * @openapi
- * /auth/login:
- *   post:
- *     tags:
- *       - Authentication
- *     summary: Authenticate user
- *     description: Authenticates an existing user and returns a JWT access token.
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - email
- *               - password
- *             properties:
- *               email:
- *                 type: string
- *                 format: email
- *                 example: john@example.com
- *               password:
- *                 type: string
- *                 example: Password123!
- *     responses:
- *       200:
- *         description: Login successful
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/AuthResponse'
- *       400:
- *         description: Validation failed
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ErrorResponse'
- *       401:
- *         description: Invalid credentials
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ErrorResponse'
- */
-router.post("/login", 
-authRateLimiter,
-validate(loginSchema), 
-login);
+const perAccount = targetRateLimiter("login", (req) => req.body.email.toLowerCase());
+const perMfaAccount = targetRateLimiter("mfa", (req) => verifyMfaChallenge(req.body.mfaToken) ?? "invalid");
+
+router.post("/register", signupRateLimiter, validate(schemas.registerSchema), controller.register);
+router.post("/login", authRateLimiter, validate(schemas.loginSchema), perAccount, controller.login);
+router.post("/login/mfa", authRateLimiter, validate(schemas.mfaLoginSchema), perMfaAccount, controller.loginMfa);
+
+router.post("/refresh", requireTrustedOrigin, controller.refresh);
+router.post("/logout", requireTrustedOrigin, controller.logout);
+router.get("/me", authenticate(), controller.me);
+
+router.post("/verify-email", authRateLimiter, validate(schemas.tokenSchema), controller.verifyEmail);
+router.post("/verify-email/resend", authenticate(), signupRateLimiter, controller.resendVerification);
+router.post("/forgot-password", signupRateLimiter, validate(schemas.emailSchema), controller.forgotPassword);
+router.post("/reset-password", authRateLimiter, validate(schemas.resetPasswordSchema), controller.resetPassword);
 
 export default router;

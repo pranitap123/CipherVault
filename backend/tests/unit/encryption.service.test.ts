@@ -1,4 +1,3 @@
-import "dotenv/config";
 import { describe, expect, it } from "vitest";
 import {
   generateDataKey,
@@ -8,7 +7,7 @@ import {
   wrapKeyWithMaster,
   unwrapKey,
   decryptLegacyV1,
-} from "../src/services/encryption.service.js";
+} from "../../src/services/encryption.service.js";
 import crypto from "crypto";
 
 describe("v2: per-file envelope encryption (AES-256-GCM)", () => {

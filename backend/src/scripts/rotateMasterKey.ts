@@ -1,99 +1,35 @@
-// Rotates the master key without touching a single file's content on disk.
+// Finishes a master key rotation. Full procedure: docs/RUNBOOK.md.
 //
-// Usage:
-//   OLD_MASTER_KEY=<current 64-hex-char key> \
-//   NEW_MASTER_KEY=<new 64-hex-char key> \
-//   npx tsx scripts/rotateMasterKey.ts
-//
-// This is the whole payoff of envelope encryption: only the small (32-byte)
-// per-file Data Encryption Keys get unwrapped and re-wrapped here. The
-// gigabytes of actual encrypted file content in uploads/ are never re-read
-// or re-written. Rotation cost is O(number of files), not O(total bytes).
-import "dotenv/config";
-import prisma from "../src/config/prisma.js";
-import { unwrapKey, wrapKeyWithMaster } from "../src/services/encryption.service.js";
+// Run it with the environment the API is already using, where MASTER_KEY is the
+// new key and MASTER_KEY_PREVIOUS the old one. The API reads data under either
+// key, so there is no downtime.
+import { env } from "../config/env.js";
+import prisma from "../config/prisma.js";
+import { rotateMasterKey } from "../services/keyRotation.js";
 
 async function main() {
-    const oldHex = process.env.OLD_MASTER_KEY;
-    const newHex = process.env.NEW_MASTER_KEY;
-
-    if (!oldHex || oldHex.length !== 64) {
-        throw new Error("Set OLD_MASTER_KEY to the 64-hex-char key currently in use.");
+    if (!env.MASTER_KEY_PREVIOUS) {
+        throw new Error("Set MASTER_KEY to the new key and MASTER_KEY_PREVIOUS to the old one.");
     }
-    if (!newHex || newHex.length !== 64) {
-        throw new Error("Set NEW_MASTER_KEY to the new 64-hex-char key to rotate to.");
+    if (env.MASTER_KEY_PREVIOUS.toLowerCase() === env.MASTER_KEY.toLowerCase()) {
+        throw new Error("MASTER_KEY and MASTER_KEY_PREVIOUS are identical — nothing to rotate.");
     }
-    if (oldHex === newHex) {
-        throw new Error("OLD_MASTER_KEY and NEW_MASTER_KEY are identical — nothing to rotate.");
-    }
-
-    const oldKey = Buffer.from(oldHex, "hex");
-    const newKey = Buffer.from(newHex, "hex");
-
-    const files = await prisma.file.findMany({
-        where: { encVersion: 2 },
-        select: { id: true, wrappedKey: true, keyIv: true, keyAuthTag: true },
-    });
-
-    console.log(`Found ${files.length} envelope-encrypted file(s) to rotate.`);
-
-    let rotated = 0;
-    let skipped = 0;
-
-    for (const file of files) {
-        if (!file.wrappedKey || !file.keyIv || !file.keyAuthTag) {
-            console.warn(`Skipping ${file.id} — missing envelope fields.`);
-            skipped++;
-            continue;
-        }
-
-        try {
-            // Unwrap the file's DEK using the OLD master key...
-            const dataKey = unwrapKey(
-                Buffer.from(file.wrappedKey),
-                Buffer.from(file.keyIv),
-                Buffer.from(file.keyAuthTag),
-                oldKey
-            );
-
-            // ...then re-wrap the SAME DEK under the NEW master key.
-            const { wrappedKey, keyIv, keyAuthTag } = wrapKeyWithMaster(dataKey, newKey);
-            dataKey.fill(0);
-
-            await prisma.file.update({
-                where: { id: file.id },
-                data: {
-                    wrappedKey: new Uint8Array(wrappedKey),
-                    keyIv: new Uint8Array(keyIv),
-                    keyAuthTag: new Uint8Array(keyAuthTag),
-                },
-            });
-
-            rotated++;
-        } catch (error) {
-            console.error(`Failed to rotate ${file.id} — is OLD_MASTER_KEY correct?`, error);
-            skipped++;
-        }
-    }
-
-    console.log(`\nRotated: ${rotated}  Skipped: ${skipped}`);
-    if (skipped === 0 && rotated === files.length) {
-        console.log(
-            "All keys rotated successfully. Update MASTER_KEY to NEW_MASTER_KEY in your environment and restart the app."
-        );
-    } else {
-        console.log(
-            "Some files were not rotated — do NOT switch MASTER_KEY to the new value until this is resolved."
-        );
+    const { rotated, alreadyCurrent, failed } = await rotateMasterKey(
+        Buffer.from(env.MASTER_KEY_PREVIOUS, "hex"),
+        Buffer.from(env.MASTER_KEY, "hex")
+    );
+    console.log(`Rotated: ${rotated}  Already current: ${alreadyCurrent}  Failed: ${failed}`);
+    if (failed) {
+        console.error("Keep MASTER_KEY_PREVIOUS set: some data still needs it. Fix the errors above and re-run.");
         process.exitCode = 1;
+    } else {
+        console.log("Done. You can now remove MASTER_KEY_PREVIOUS and restart the app.");
     }
 }
 
 main()
     .catch((error) => {
         console.error("Rotation failed:", error);
-        process.exit(1);
+        process.exitCode = 1;
     })
-    .finally(async () => {
-        await prisma.$disconnect();
-    });
+    .finally(() => prisma.$disconnect());

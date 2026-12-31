@@ -1,8 +1,10 @@
+import type { AuthContext } from "../middlewares/authenticate.js";
+
 declare global {
     namespace Express {
         interface Request {
-            userId?: string;
-            userRole?: "USER" | "ADMIN";
+            /** Set by authenticate(). Read it through authOf(), which fails closed. */
+            auth?: AuthContext;
         }
     }
 }
