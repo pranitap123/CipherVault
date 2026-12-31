@@ -12,10 +12,12 @@
 - Audit log filters by date, action and user, and an activity page for each account
 - Background jobs on BullMQ, with a separate worker
 - S3-compatible storage, and a storage quota per user
+- File previews, and sample documents in the demo accounts
 - OpenTelemetry traces, Prometheus metrics and alert rules
 - CI for GitHub and GitLab, and browser tests against the production images
 
 ### Changed
+- The web app has a new design, in light and dark, and the landing page encrypts text live so visitors can see tampering refused.
 - The API validates its settings at startup, and `FRONTEND_URL` is required in production.
 - Node.js 22 or later is required.
 - Demo accounts see only demo data and can't change their credentials.

@@ -24,7 +24,7 @@ CipherVault is an encrypted file storage platform with role-based access control
 - Scoped, expiring access tokens for scripts
 
 ### Files
-- Folders, favorites, search, renaming, and a trash that empties itself after 30 days
+- Folders, favorites, search, previews, renaming, and a trash that empties itself after 30 days
 - Share links with an expiry, an optional password and a download limit
 - Storage on local disk or any S3-compatible service
 
@@ -107,7 +107,7 @@ Without `SMTP_URL`, the API prints emails to its log. If you set `REDIS_URL`, al
 - **Admin:** `admin@ciphervault.dev` / `ChangeMe123!`
 - **Member:** `demo@ciphervault.dev` / `DemoPass123!`
 
-These passwords are public, so both accounts see only demo data. To create a real admin, set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` when running the seed script.
+The seed script also gives them sample documents. These passwords are public, so both accounts see only demo data. To create a real admin, set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` when running the seed script.
 
 ---
 
@@ -118,9 +118,9 @@ cd backend
 npm run test:coverage
 ```
 
-108 unit and integration tests run against real PostgreSQL and Redis and cover 95% of lines. They need PostgreSQL with a `ciphervault_test` database and Redis; override the addresses with `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
+109 unit and integration tests run against real PostgreSQL and Redis and cover 95% of lines. They need PostgreSQL with a `ciphervault_test` database and Redis; override the addresses with `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
 
-9 browser tests run against the production images. Start the stack with `RATE_LIMIT_AUTH_MAX=100` in `.env`, seed it, then:
+11 browser tests run against the production images. Start the stack with `RATE_LIMIT_AUTH_MAX=100` in `.env`, seed it, then:
 
 ```bash
 cd e2e
@@ -190,6 +190,8 @@ Create a web service from the `backend` directory's Dockerfile, with a Render Po
 | `STORAGE_DRIVER` and `S3_*` | Use S3 or Cloudflare R2. Render's default disk is erased on every deploy. |
 | `SMTP_URL`, `MAIL_FROM` | Needed for verification and password reset emails |
 | `REDIS_URL` | Optional. Add `WORKER_INLINE=true` to run the worker in the same service. |
+
+To create the demo accounts, run `node dist/scripts/seed.js` in the service itself, or anywhere with the same settings. It encrypts the sample documents, so `MASTER_KEY` and the storage settings must match.
 
 [backend/.env.example](backend/.env.example) lists every setting. Apply migrations before each deploy:
 
